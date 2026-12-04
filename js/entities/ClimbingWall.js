@@ -1,7 +1,7 @@
 /**
- * Placeholder climbing wall entity.
+ * Vertical 2D climbing wall entity.
  * Renders the wall surface, geometric climbing panels, elevation markers,
- * base crash pad, and top anchor zone inside responsive canvas bounds.
+ * top anchor hardware, base crash pad, and provides boundary collision helpers.
  */
 export class ClimbingWall {
   constructor() {
@@ -31,6 +31,44 @@ export class ClimbingWall {
       height,
       topY: y + 34,
       baseY: y + height - 38
+    };
+  }
+
+  /**
+   * Returns the safe inner bounds where the player sprite center can exist
+   * without overlapping or leaving the wall perimeter.
+   * @param {object} wallBounds
+   * @param {number} marginX
+   * @param {number} marginTop
+   * @param {number} marginBottom
+   */
+  getPlayableBounds(wallBounds, marginX = 22, marginTop = 28, marginBottom = 20) {
+    return {
+      minX: wallBounds.x + marginX,
+      maxX: wallBounds.x + wallBounds.width - marginX,
+      minY: wallBounds.topY + marginTop,
+      maxY: wallBounds.baseY - marginBottom
+    };
+  }
+
+  /**
+   * Clamps a sprite position strictly inside the vertical wall boundaries.
+   * @param {number} x
+   * @param {number} y
+   * @param {object} wallBounds
+   * @param {number} [marginX=22]
+   * @param {number} [marginTop=28]
+   * @param {number} [marginBottom=20]
+   * @returns {{ x: number, y: number, hitBoundary: boolean }}
+   */
+  clampPosition(x, y, wallBounds, marginX = 22, marginTop = 28, marginBottom = 20) {
+    const playable = this.getPlayableBounds(wallBounds, marginX, marginTop, marginBottom);
+    const clampedX = Math.max(playable.minX, Math.min(playable.maxX, x));
+    const clampedY = Math.max(playable.minY, Math.min(playable.maxY, y));
+    return {
+      x: clampedX,
+      y: clampedY,
+      hitBoundary: clampedX !== x || clampedY !== y
     };
   }
 
@@ -64,6 +102,11 @@ export class ClimbingWall {
     ctx.fillStyle = wallGrad;
     ctx.fill();
     ctx.clip();
+
+    // Vertical boundary edge rails
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.fillRect(x, y, 8, height);
+    ctx.fillRect(x + width - 8, y, 8, height);
 
     // Geometric panel seams
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
@@ -116,7 +159,7 @@ export class ClimbingWall {
       }
     }
 
-    // Top anchor zone
+    // Top anchor zone + twin anchor bolts
     ctx.fillStyle = 'rgba(46, 196, 182, 0.08)';
     ctx.fillRect(x, y, width, topY - y + 6);
     ctx.strokeStyle = levelConfig.accentColor;
@@ -126,7 +169,17 @@ export class ClimbingWall {
     ctx.lineTo(x + width - 20, topY);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(243, 245, 248, 0.72)';
+    for (const bx of [x + 28, x + width - 28]) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(bx, y + 18, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(243, 245, 248, 0.78)';
     ctx.font = '700 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`TOP ANCHOR · ${levelConfig.wallAngleDeg}° WALL`, x + width / 2, y + 18);
@@ -149,7 +202,7 @@ export class ClimbingWall {
 
     // Crisp wall border
     this._roundRect(ctx, x, y, width, height, 14);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 

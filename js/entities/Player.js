@@ -1,95 +1,406 @@
 /**
- * Placeholder climber entity.
- * Renders a stylized 2D climber silhouette and reach indicator ring
- * driven by the active GameState and requestAnimationFrame loop.
+ * Articulated 2D climber character.
+ * Manages hold-to-hold movement, smooth climbing interpolation,
+ * sprite collision detection, and wall boundary clamping.
  */
 export class Player {
   constructor() {
     this.animTime = 0;
+    this.currentHoldId = null;
+    this.nx = 0.5;
+    this.ny = 0.93;
+    this.facing = 1;
+    this._onArrive = null;
+
+    this._move = {
+      active: false,
+      fromNx: 0.5,
+      fromNy: 0.93,
+      toNx: 0.5,
+      toNy: 0.93,
+      targetHold: null,
+      progress: 0,
+      duration: 0.34
+    };
+
+    this._chalkPuff = {
+      active: false,
+      nx: 0.5,
+      ny: 0.93,
+      alpha: 0
+    };
   }
 
-  update(dt) {
+  setOnArrive(callback) {
+    this._onArrive = callback;
+  }
+
+  /**
+   * Places the climber immediately onto the specified hold (e.g., START or reset).
+   */
+  snapToHold(hold) {
+    if (!hold) return;
+    this.currentHoldId = hold.id;
+    this.nx = hold.nx;
+    this.ny = hold.ny;
+    this._move.active = false;
+    this._move.targetHold = null;
+    this._move.progress = 0;
+    this._chalkPuff.active = false;
+  }
+
+  getReachRadius(wallBounds, reachMultiplier = 1) {
+    const baseReachPx = Math.min(wallBounds.width, wallBounds.height) * 0.26;
+    return baseReachPx * reachMultiplier;
+  }
+
+  /**
+   * Computes pixel coordinates of the climber torso center inside wall bounds,
+   * clamped strictly within wall boundaries.
+   */
+  getPixelPosition(wall, wallBounds) {
+    const climbHeight = wallBounds.baseY - wallBounds.topY;
+    const rawX = wallBounds.x + this.nx * wallBounds.width;
+    // Offset torso slightly below the hand hold while staying above the crash mat
+    const scale = this._getScale(wallBounds);
+    const rawY = wallBounds.topY + this.ny * climbHeight + 16 * scale;
+    const clamped = wall.clampPosition(
+      rawX,
+      rawY,
+      wallBounds,
+      22 * scale,
+      26 * scale,
+      18 * scale
+    );
+    return { x: clamped.x, y: clamped.y, scale, hitBoundary: clamped.hitBoundary };
+  }
+
+  /**
+   * Returns the climber's sprite bounding collider in pixel coordinates.
+   */
+  getCollider(wall, wallBounds) {
+    const pos = this.getPixelPosition(wall, wallBounds);
+    return {
+      x: pos.x,
+      y: pos.y - 6 * pos.scale,
+      radius: 20 * pos.scale,
+      handReachOffsetY: -18 * pos.scale
+    };
+  }
+
+  /**
+   * Checks sprite collision between the climber's body/hand collider and a hold.
+   */
+  collidesWithHold(hold, holdSystem, wall, wallBounds) {
+    if (!hold) return false;
+    const collider = this.getCollider(wall, wallBounds);
+    const holdPos = holdSystem.toPixelPosition(hold, wallBounds);
+    const dist = Math.hypot(holdPos.x - collider.x, holdPos.y - collider.y);
+    return dist <= collider.radius + holdPos.radius;
+  }
+
+  /**
+   * Checks whether a target hold is within the climber's current reach radius.
+   */
+  isHoldReachable(targetHold, holdSystem, wallBounds, reachMultiplier) {
+    if (!targetHold || targetHold.id === this.currentHoldId) return false;
+    const currentHold = holdSystem.getHoldById(this.currentHoldId) || holdSystem.getStartHold();
+    const anchorPos = holdSystem.toPixelPosition(currentHold, wallBounds);
+    const targetPos = holdSystem.toPixelPosition(targetHold, wallBounds);
+    const reachRadius = this.getReachRadius(wallBounds, reachMultiplier);
+    const dist = Math.hypot(targetPos.x - anchorPos.x, targetPos.y - anchorPos.y);
+    return dist <= reachRadius + targetPos.radius * 0.4;
+  }
+
+  /**
+   * Initiates smooth movement toward a reachable hold.
+   */
+  moveToHold(targetHold, holdSystem, wallBounds, reachMultiplier) {
+    if (!targetHold || this._move.active) {
+      return { accepted: false, reason: 'busy' };
+    }
+    if (targetHold.id === this.currentHoldId) {
+      return { accepted: false, reason: 'same-hold' };
+    }
+    if (!this.isHoldReachable(targetHold, holdSystem, wallBounds, reachMultiplier)) {
+      return { accepted: false, reason: 'out-of-reach' };
+    }
+
+    const dx = targetHold.nx - this.nx;
+    if (Math.abs(dx) > 0.005) {
+      this.facing = dx >= 0 ? 1 : -1;
+    }
+
+    this._chalkPuff = {
+      active: true,
+      nx: this.nx,
+      ny: this.ny,
+      alpha: 0.75
+    };
+
+    this._move = {
+      active: true,
+      fromNx: this.nx,
+      fromNy: this.ny,
+      toNx: Math.max(0.08, Math.min(0.92, targetHold.nx)),
+      toNy: Math.max(0.04, Math.min(0.96, targetHold.ny)),
+      targetHold,
+      progress: 0,
+      duration: 0.34
+    };
+
+    return { accepted: true };
+  }
+
+  update(dt, wall, wallBounds, holdSystem) {
     this.animTime += dt;
+
+    if (this._chalkPuff.active) {
+      this._chalkPuff.alpha = Math.max(0, this._chalkPuff.alpha - dt * 1.9);
+      if (this._chalkPuff.alpha <= 0) {
+        this._chalkPuff.active = false;
+      }
+    }
+
+    if (!this._move.active) return;
+
+    this._move.progress = Math.min(1, this._move.progress + dt / this._move.duration);
+    const t = this._easeInOutCubic(this._move.progress);
+
+    this.nx = this._move.fromNx + (this._move.toNx - this._move.fromNx) * t;
+    this.ny = this._move.fromNy + (this._move.toNy - this._move.fromNy) * t;
+
+    // Enforce wall boundaries in normalized space as well
+    if (wall && wallBounds) {
+      const climbHeight = wallBounds.baseY - wallBounds.topY;
+      const scale = this._getScale(wallBounds);
+      const px = wallBounds.x + this.nx * wallBounds.width;
+      const py = wallBounds.topY + this.ny * climbHeight + 16 * scale;
+      const clamped = wall.clampPosition(px, py, wallBounds, 22 * scale, 26 * scale, 18 * scale);
+      if (clamped.hitBoundary) {
+        this.nx = (clamped.x - wallBounds.x) / wallBounds.width;
+      }
+    }
+
+    // Complete climb on arrival / hold sprite collision
+    const arrivedByTime = this._move.progress >= 1;
+    const arrivedByCollision =
+      this._move.progress >= 0.88 &&
+      wall &&
+      wallBounds &&
+      holdSystem &&
+      this.collidesWithHold(this._move.targetHold, holdSystem, wall, wallBounds);
+
+    if (arrivedByTime || arrivedByCollision) {
+      const target = this._move.targetHold;
+      this.nx = target.nx;
+      this.ny = target.ny;
+      this.currentHoldId = target.id;
+      this._move.active = false;
+      this._move.targetHold = null;
+
+      if (this._onArrive) {
+        this._onArrive(target);
+      }
+    }
   }
 
-  render(ctx, wallBounds, startHoldPos, snapshot) {
-    const breath = Math.sin(this.animTime * 2.2) * 2.2;
-    const sway = Math.cos(this.animTime * 1.4) * 1.5;
+  render(ctx, wall, wallBounds, holdSystem, snapshot) {
+    const pos = this.getPixelPosition(wall, wallBounds);
+    const { x: centerX, y: baseCenterY, scale } = pos;
 
-    const scale = Math.max(0.78, Math.min(1.15, wallBounds.width / 460));
-    const centerX = startHoldPos.x + sway;
-    const centerY = Math.min(wallBounds.baseY - 18 * scale, startHoldPos.y + 18 * scale) + breath;
+    const currentHold = holdSystem.getHoldById(this.currentHoldId) || holdSystem.getStartHold();
+    const anchorHoldPos = holdSystem.toPixelPosition(currentHold, wallBounds);
+    const reachRadius = this.getReachRadius(wallBounds, snapshot.reach);
 
-    const baseReachPx = Math.min(wallBounds.width, wallBounds.height) * 0.2;
-    const reachRadius = baseReachPx * snapshot.reach;
+    const idleBreath = this._move.active ? 0 : Math.sin(this.animTime * 2.4) * 1.8;
+    const idleSway = this._move.active ? 0 : Math.cos(this.animTime * 1.5) * 1.1;
+    const climbArc = this._move.active ? Math.sin(this._move.progress * Math.PI) * 5 * scale : 0;
+
+    const cx = centerX + idleSway;
+    const cy = baseCenterY + idleBreath - climbArc;
 
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(wallBounds.x, wallBounds.y, wallBounds.width, wallBounds.height, 14);
     ctx.clip();
 
-    // Reach radius ring placeholder
+    // Chalk puff on departure hold
+    if (this._chalkPuff.active) {
+      const puffPos = holdSystem.toPixelPosition({ nx: this._chalkPuff.nx, ny: this._chalkPuff.ny }, wallBounds);
+      ctx.fillStyle = `rgba(248, 250, 252, ${this._chalkPuff.alpha * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(puffPos.x, puffPos.y, (1 - this._chalkPuff.alpha) * 20 * scale + 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Reach radius ring centered on active hold anchor
     if (snapshot.settings?.showReachRing !== false) {
       ctx.strokeStyle = 'rgba(46, 196, 182, 0.34)';
       ctx.fillStyle = 'rgba(46, 196, 182, 0.05)';
       ctx.lineWidth = 1.4;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
-      ctx.arc(centerX, centerY - 12 * scale, reachRadius, 0, Math.PI * 2);
+      ctx.arc(anchorHoldPos.x, anchorHoldPos.y, reachRadius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Climber limbs (placeholder rig)
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 4.5 * scale;
+    // Articulated 2D climber sprite
+    const moveT = this._move.active ? this._move.progress : 0;
+    const stride = this._move.active ? Math.sin(moveT * Math.PI) : 0;
 
-    // Arms reaching toward start hold
+    const targetHandPos =
+      this._move.active && this._move.targetHold
+        ? holdSystem.toPixelPosition(this._move.targetHold, wallBounds)
+        : anchorHoldPos;
+
+    // Left & right hand targets
+    const leftHandX =
+      this._move.active && this.facing < 0
+        ? targetHandPos.x - 4 * scale
+        : anchorHoldPos.x - 7 * scale;
+    const leftHandY =
+      this._move.active && this.facing < 0
+        ? targetHandPos.y
+        : anchorHoldPos.y - stride * 4 * scale;
+
+    const rightHandX =
+      this._move.active && this.facing >= 0
+        ? targetHandPos.x + 4 * scale
+        : anchorHoldPos.x + 7 * scale;
+    const rightHandY =
+      this._move.active && this.facing >= 0
+        ? targetHandPos.y
+        : anchorHoldPos.y - stride * 4 * scale;
+
+    // Sprite drop shadow on wall
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     ctx.beginPath();
-    ctx.moveTo(centerX - 8 * scale, centerY - 14 * scale);
-    ctx.lineTo(centerX - 18 * scale, centerY - 26 * scale);
-    ctx.lineTo(startHoldPos.x - 6 * scale, startHoldPos.y);
+    ctx.ellipse(cx + 3 * scale, cy + 4 * scale, 12 * scale, 22 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    ctx.moveTo(centerX + 8 * scale, centerY - 14 * scale);
-    ctx.lineTo(centerX + 18 * scale, centerY - 25 * scale);
-    ctx.lineTo(startHoldPos.x + 6 * scale, startHoldPos.y);
-    ctx.stroke();
+    // Arms (two-segment sleeves + forearm)
+    this._drawLimb(ctx, cx - 7 * scale, cy - 12 * scale, cx - 16 * scale, cy - 22 * scale, leftHandX, leftHandY, 4.2 * scale, '#e2e8f0');
+    this._drawLimb(ctx, cx + 7 * scale, cy - 12 * scale, cx + 16 * scale, cy - 22 * scale, rightHandX, rightHandY, 4.2 * scale, '#e2e8f0');
 
-    // Legs braced above mat
-    ctx.beginPath();
-    ctx.moveTo(centerX - 6 * scale, centerY + 6 * scale);
-    ctx.lineTo(centerX - 14 * scale, centerY + 20 * scale);
-    ctx.lineTo(centerX - 9 * scale, centerY + 32 * scale);
+    // Hands
+    ctx.fillStyle = '#fde68a';
+    for (const [hx, hy] of [[leftHandX, leftHandY], [rightHandX, rightHandY]]) {
+      ctx.beginPath();
+      ctx.arc(hx, hy, 3.1 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    ctx.moveTo(centerX + 6 * scale, centerY + 6 * scale);
-    ctx.lineTo(centerX + 14 * scale, centerY + 20 * scale);
-    ctx.lineTo(centerX + 10 * scale, centerY + 32 * scale);
-    ctx.stroke();
+    // Legs (climbing pants + bent knees + shoes)
+    const leftKneeLift = this._move.active && this.facing < 0 ? stride * 9 * scale : stride * 3 * scale;
+    const rightKneeLift = this._move.active && this.facing >= 0 ? stride * 9 * scale : stride * 3 * scale;
 
-    // Torso & climbing harness accent
+    this._drawLimb(
+      ctx,
+      cx - 5 * scale,
+      cy + 8 * scale,
+      cx - 14 * scale,
+      cy + 19 * scale - leftKneeLift,
+      cx - 9 * scale,
+      cy + 31 * scale - leftKneeLift * 0.7,
+      4.6 * scale,
+      '#475569'
+    );
+    this._drawLimb(
+      ctx,
+      cx + 5 * scale,
+      cy + 8 * scale,
+      cx + 14 * scale,
+      cy + 19 * scale - rightKneeLift,
+      cx + 9 * scale,
+      cy + 31 * scale - rightKneeLift * 0.7,
+      4.6 * scale,
+      '#475569'
+    );
+
+    // Climbing shoes
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#2ec4b6';
+    ctx.lineWidth = 1.2 * scale;
+    for (const [sx, sy] of [
+      [cx - 9 * scale, cy + 31 * scale - leftKneeLift * 0.7],
+      [cx + 9 * scale, cy + 31 * scale - rightKneeLift * 0.7]
+    ]) {
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 1.5 * scale, 4.2 * scale, 2.4 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Torso jersey
     ctx.fillStyle = '#e86f52';
     ctx.beginPath();
-    ctx.roundRect(centerX - 9 * scale, centerY - 18 * scale, 18 * scale, 26 * scale, 7 * scale);
+    ctx.roundRect(cx - 9 * scale, cy - 16 * scale, 18 * scale, 25 * scale, 7 * scale);
     ctx.fill();
 
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(centerX - 9 * scale, centerY + 2 * scale, 18 * scale, 5 * scale);
+    // Jersey highlight stripe
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.beginPath();
+    ctx.roundRect(cx - 6 * scale, cy - 13 * scale, 5 * scale, 18 * scale, 3 * scale);
+    ctx.fill();
 
-    // Chalk bag
+    // Harness & carabiner loop
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(cx - 9.5 * scale, cy + 3 * scale, 19 * scale, 5 * scale);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.4 * scale;
+    ctx.beginPath();
+    ctx.arc(cx - 6 * scale, cy + 7.5 * scale, 2.4 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Chalk bag at waist
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.arc(centerX + 10 * scale, centerY + 5 * scale, 4 * scale, 0, Math.PI * 2);
+    ctx.roundRect(cx + 6.5 * scale, cy + 2 * scale, 6 * scale, 7.5 * scale, 2.5 * scale);
     ctx.fill();
 
-    // Head
-    ctx.fillStyle = '#f1f5f9';
+    // Head & climbing helmet
+    ctx.fillStyle = '#fde68a';
     ctx.beginPath();
-    ctx.arc(centerX, centerY - 26 * scale, 7.5 * scale, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 24 * scale, 6.8 * scale, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 25.5 * scale, 7.4 * scale, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Helmet accent stripe
+    ctx.strokeStyle = '#2ec4b6';
+    ctx.lineWidth = 1.6 * scale;
+    ctx.beginPath();
+    ctx.moveTo(cx - 6 * scale, cy - 25.5 * scale);
+    ctx.lineTo(cx + 6 * scale, cy - 25.5 * scale);
+    ctx.stroke();
 
     ctx.restore();
+  }
+
+  _drawLimb(ctx, x0, y0, x1, y1, x2, y2, width, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  _getScale(wallBounds) {
+    return Math.max(0.76, Math.min(1.15, wallBounds.width / 460));
+  }
+
+  _easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 }

@@ -12,7 +12,7 @@ export const LEVELS = Object.freeze([
     difficulty: 0.12,
     holdCount: 12,
     holdScale: 1.2,
-    allowedHoldTypes: ['jug'],
+    allowedHoldTypes: ['jug', 'edge'],
     staminaDrainRate: 2.0,
     staminaRecoveryRate: 8.0,
     reachMultiplier: 1.15,
