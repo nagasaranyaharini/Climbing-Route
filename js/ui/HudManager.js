@@ -90,11 +90,13 @@ export class HudManager {
     });
   }
 
-  showInsufficientStamina(requiredCost) {
-    this._blockedMessage = `Insufficient Stamina (Need ${requiredCost}%)`;
-    this.elStaminaCard.classList.remove('metric-card--stamina-blocked');
-    void this.elStaminaCard.offsetWidth;
-    this.elStaminaCard.classList.add('metric-card--stamina-blocked');
+  showControlFeedback(message, isStaminaAlert = false) {
+    this._blockedMessage = message;
+    if (isStaminaAlert) {
+      this.elStaminaCard.classList.remove('metric-card--stamina-blocked');
+      void this.elStaminaCard.offsetWidth;
+      this.elStaminaCard.classList.add('metric-card--stamina-blocked');
+    }
 
     clearTimeout(this._blockedTimer);
     this._blockedTimer = setTimeout(() => {
@@ -104,6 +106,10 @@ export class HudManager {
     }, 1400);
 
     this.render(this.gameState.getSnapshot());
+  }
+
+  showInsufficientStamina(requiredCost) {
+    this.showControlFeedback(`Insufficient Stamina (Need ${requiredCost}%)`, true);
   }
 
   render(snapshot) {

@@ -81,6 +81,20 @@ export class HoldSystem {
       });
     }
 
+    // Enforce minimum separation between holds so hitboxes never overlap
+    const minSepNorm = 0.082;
+    for (let i = 1; i < holds.length; i += 1) {
+      for (let j = 0; j < i; j += 1) {
+        const dx = holds[i].nx - holds[j].nx;
+        const dy = holds[i].ny - holds[j].ny;
+        const dist = Math.hypot(dx, dy);
+        if (dist < minSepNorm) {
+          const pushX = dx >= 0 ? 0.04 : -0.04;
+          holds[i].nx = Math.max(0.15, Math.min(0.85, holds[i].nx + pushX));
+        }
+      }
+    }
+
     this._holds = holds;
   }
 
@@ -166,11 +180,14 @@ export class HoldSystem {
 
     const {
       activeHoldId = null,
+      selectedHoldId = null,
       hoveredHoldId = null,
+      focusedHoldId = null,
       reachableIds = new Set(),
       affordableIds = new Set(),
       costByHoldId = new Map(),
       rejectedHoldId = null,
+      tapRipple = null,
       animTime = 0
     } = interaction;
 
@@ -187,6 +204,26 @@ export class HoldSystem {
     });
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Active selection / movement trajectory line from current hold to targeted reachable hold
+    const targetHighlightId = selectedHoldId || hoveredHoldId || focusedHoldId;
+    if (activeHoldId && targetHighlightId && reachableIds.has(targetHighlightId)) {
+      const fromHold = this.getHoldById(activeHoldId);
+      const toHold = this.getHoldById(targetHighlightId);
+      if (fromHold && toHold) {
+        const fromPos = this.toPixelPosition(fromHold, wallBounds);
+        const toPos = this.toPixelPosition(toHold, wallBounds);
+        const canAfford = affordableIds.has(toHold.id);
+        ctx.strokeStyle = canAfford ? 'rgba(46, 196, 182, 0.72)' : 'rgba(239, 68, 68, 0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(fromPos.x, fromPos.y);
+        ctx.lineTo(toPos.x, toPos.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
     ctx.restore();
 
     for (const hold of this._holds) {
@@ -195,13 +232,27 @@ export class HoldSystem {
       const canAfford = affordableIds.has(hold.id);
       this._drawHold(ctx, pos.x, pos.y, pos.radius, hold, {
         isActive: hold.id === activeHoldId,
-        isHovered: hold.id === hoveredHoldId,
+        isSelected: hold.id === selectedHoldId,
+        isHovered: hold.id === hoveredHoldId || hold.id === focusedHoldId,
         isReachable,
         canAfford,
         moveCost: costByHoldId.get(hold.id) ?? null,
         isRejected: hold.id === rejectedHoldId,
         animTime
       });
+    }
+
+    // Touch / click ripple feedback
+    if (tapRipple && tapRipple.active) {
+      const t = tapRipple.age / tapRipple.duration;
+      ctx.save();
+      ctx.strokeStyle = tapRipple.color;
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tapRipple.x, tapRipple.y, 10 + t * 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -229,12 +280,20 @@ export class HoldSystem {
       ctx.stroke();
     }
 
-    // Reachable / Active / Insufficient / Rejected ring
+    // Reachable / Active / Selected / Insufficient / Rejected ring
     if (state.isRejected) {
       ctx.strokeStyle = 'rgba(239, 68, 68, 0.95)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (state.isSelected) {
+      ctx.strokeStyle = '#f4a261';
+      ctx.fillStyle = 'rgba(244, 162, 97, 0.16)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 6.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     } else if (state.isActive) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';

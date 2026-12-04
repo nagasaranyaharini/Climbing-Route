@@ -45,6 +45,10 @@ export class Player {
     return this._move.active;
   }
 
+  getTargetHoldId() {
+    return this._move.active && this._move.targetHold ? this._move.targetHold.id : null;
+  }
+
   triggerStaminaCue(text, color = '#f4a261') {
     this._staminaCue = {
       active: true,
@@ -139,9 +143,9 @@ export class Player {
   }
 
   /**
-   * Initiates smooth movement toward a reachable hold.
+   * Initiates smooth movement toward a reachable hold after validating bounds and state.
    */
-  moveToHold(targetHold, holdSystem, wallBounds, reachMultiplier) {
+  moveToHold(targetHold, holdSystem, wallBounds, reachMultiplier, wall = null) {
     if (!targetHold || this._move.active) {
       return { accepted: false, reason: 'busy' };
     }
@@ -152,7 +156,26 @@ export class Player {
       return { accepted: false, reason: 'out-of-reach' };
     }
 
-    const dx = targetHold.nx - this.nx;
+    // Ensure target coordinates resolve inside playable wall boundaries
+    let safeNx = Math.max(0.08, Math.min(0.92, targetHold.nx));
+    let safeNy = Math.max(0.04, Math.min(0.96, targetHold.ny));
+    if (wall && wallBounds) {
+      const targetPos = holdSystem.toPixelPosition(targetHold, wallBounds);
+      const scale = this._getScale(wallBounds);
+      const clamped = wall.clampPosition(
+        targetPos.x,
+        targetPos.y + 16 * scale,
+        wallBounds,
+        22 * scale,
+        26 * scale,
+        18 * scale
+      );
+      if (clamped.hitBoundary) {
+        safeNx = (clamped.x - wallBounds.x) / wallBounds.width;
+      }
+    }
+
+    const dx = safeNx - this.nx;
     if (Math.abs(dx) > 0.005) {
       this.facing = dx >= 0 ? 1 : -1;
     }
@@ -168,8 +191,8 @@ export class Player {
       active: true,
       fromNx: this.nx,
       fromNy: this.ny,
-      toNx: Math.max(0.08, Math.min(0.92, targetHold.nx)),
-      toNy: Math.max(0.04, Math.min(0.96, targetHold.ny)),
+      toNx: safeNx,
+      toNy: safeNy,
       targetHold,
       progress: 0,
       duration: 0.34
