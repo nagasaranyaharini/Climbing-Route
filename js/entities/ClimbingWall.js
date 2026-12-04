@@ -43,7 +43,8 @@ export class ClimbingWall {
     ];
   }
 
-  render(ctx, canvasWidth, canvasHeight, levelConfig) {
+  render(ctx, canvasWidth, canvasHeight, levelConfig, options = {}) {
+    const { showElevationGuides = true } = options;
     const bounds = this.getBounds(canvasWidth, canvasHeight);
     const { x, y, width, height, topY, baseY } = bounds;
 
@@ -95,22 +96,24 @@ export class ClimbingWall {
     }
 
     // Elevation guide markers (25%, 50%, 75%)
-    ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const climbSpan = baseY - topY;
-    for (const pct of [0.25, 0.5, 0.75]) {
-      const markerY = baseY - climbSpan * pct;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.moveTo(x + 12, markerY);
-      ctx.lineTo(x + width - 12, markerY);
-      ctx.stroke();
-      ctx.setLineDash([]);
+    if (showElevationGuides) {
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const climbSpan = baseY - topY;
+      for (const pct of [0.25, 0.5, 0.75]) {
+        const markerY = baseY - climbSpan * pct;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(x + 12, markerY);
+        ctx.lineTo(x + width - 12, markerY);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
-      ctx.fillStyle = 'rgba(154, 167, 184, 0.55)';
-      ctx.fillText(`${Math.round(pct * 100)}%`, x + 12, markerY - 8);
+        ctx.fillStyle = 'rgba(154, 167, 184, 0.55)';
+        ctx.fillText(`${Math.round(pct * 100)}%`, x + 12, markerY - 8);
+      }
     }
 
     // Top anchor zone

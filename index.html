@@ -7,101 +7,382 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top HUD -->
-    <header class="hud" aria-label="Game status">
-      <div class="hud__brand">
-        <span class="hud__logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 20 L10 7 L14 14 L18 9 L21 20 Z" />
-            <circle cx="10" cy="4" r="1.5" fill="currentColor" stroke="none" />
-          </svg>
-        </span>
-        <div class="hud__title-group">
-          <h1 class="hud__title">Climbing Route</h1>
-          <span class="hud__subtitle" id="hud-route-meta">V0 · Warm-Up Slab · 80°</span>
-        </div>
-      </div>
+  <!-- Atmospheric Climbing-Themed Backdrop -->
+  <div class="climbing-bg" aria-hidden="true">
+    <div class="climbing-bg__glow climbing-bg__glow--warm"></div>
+    <div class="climbing-bg__glow climbing-bg__glow--alpine"></div>
 
-      <div class="hud__metrics">
-        <!-- Level Metric -->
-        <div class="metric-card metric-card--level">
-          <span class="metric-card__label">Level</span>
-          <div class="metric-card__value-row">
-            <span class="metric-card__value" id="hud-level">1</span>
-            <span class="metric-card__total">/ 9</span>
-            <span class="grade-pill" id="hud-grade">V0</span>
-          </div>
-        </div>
+    <!-- Subtle Topographic Contour & Cliff Silhouettes -->
+    <svg class="climbing-bg__scene" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="cliffGradBack" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1d2735" stop-opacity="0.7" />
+          <stop offset="100%" stop-color="#0b1016" stop-opacity="0.95" />
+        </linearGradient>
+        <linearGradient id="cliffGradFront" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#17202b" stop-opacity="0.92" />
+          <stop offset="100%" stop-color="#0d131a" stop-opacity="0.98" />
+        </linearGradient>
+      </defs>
 
-        <!-- Stamina Metric -->
-        <div class="metric-card metric-card--stamina">
-          <div class="metric-card__header">
-            <span class="metric-card__label">Stamina</span>
-            <span class="metric-card__number" id="hud-stamina-text">100%</span>
-          </div>
-          <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="hud-stamina-bar-wrap">
-            <div class="meter__fill" id="hud-stamina-fill" style="width: 100%;"></div>
-          </div>
-        </div>
+      <!-- Topographic contour lines -->
+      <g fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1.2">
+        <path d="M-40 180 Q 220 110, 480 190 T 980 150 T 1480 210" />
+        <path d="M-40 240 Q 250 175, 510 245 T 1010 205 T 1480 265" />
+        <path d="M-40 305 Q 270 240, 540 305 T 1040 265 T 1480 320" />
+      </g>
 
-        <!-- Progress Metric -->
-        <div class="metric-card metric-card--progress">
-          <div class="metric-card__header">
-            <span class="metric-card__label">Progress</span>
-            <span class="metric-card__number" id="hud-progress-text">0%</span>
-          </div>
-          <div class="meter meter--progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-progress-bar-wrap">
-            <div class="meter__fill meter__fill--progress" id="hud-progress-fill" style="width: 0%;"></div>
-          </div>
-        </div>
+      <!-- Distant ridge -->
+      <path d="M0 900 L0 560 L190 430 L340 500 L560 330 L740 445 L940 280 L1140 410 L1320 340 L1440 420 L1440 900 Z" fill="url(#cliffGradBack)" />
 
-        <!-- Score Metric -->
-        <div class="metric-card metric-card--score">
-          <span class="metric-card__label">Score</span>
-          <span class="metric-card__value metric-card__value--mono" id="hud-score">0000</span>
-        </div>
-      </div>
-    </header>
+      <!-- Foreground crag -->
+      <path d="M0 900 L0 680 L150 610 L290 660 L470 520 L620 620 L820 540 L1020 650 L1210 510 L1440 600 L1440 900 Z" fill="url(#cliffGradFront)" />
 
-    <!-- Single-Screen Responsive Climbing Canvas -->
-    <main class="stage" id="canvas-stage">
-      <canvas id="game-canvas" aria-label="Climbing Route 2D Canvas"></canvas>
+      <!-- Subtle climbing route line & hold dots on background crag -->
+      <path d="M940 280 C920 360, 970 430, 935 520 S960 660, 920 760" fill="none" stroke="rgba(232,111,82,0.22)" stroke-width="2" stroke-dasharray="6 7" />
+      <circle cx="940" cy="280" r="4" fill="#2ec4b6" opacity="0.65" />
+      <circle cx="944" cy="390" r="3.5" fill="#e86f52" opacity="0.5" />
+      <circle cx="935" cy="520" r="3.5" fill="#f4a261" opacity="0.5" />
+      <circle cx="945" cy="640" r="3.5" fill="#e86f52" opacity="0.45" />
+    </svg>
 
-      <div class="stage-overlay" aria-live="polite">
-        <div class="phase-badge">
-          <span class="phase-badge__dot" id="loop-status-dot"></span>
-          <span id="loop-status-text">Foundation Live</span>
-        </div>
-        <div class="reach-pill">
-          <span>Reach</span>
-          <strong id="hud-reach-text">1.00x</strong>
-        </div>
-      </div>
-    </main>
-
-    <!-- Bottom Route & Foundation Controls -->
-    <footer class="control-bar" aria-label="Route selection and controls">
-      <div class="route-nav">
-        <button type="button" class="btn btn--ghost" id="btn-prev-level" aria-label="Previous level">
-          <span aria-hidden="true">&#8592;</span>
-          <span class="btn__text">Prev</span>
-        </button>
-
-        <div class="level-pips" id="level-pips" role="tablist" aria-label="Select route level"></div>
-
-        <button type="button" class="btn btn--ghost" id="btn-next-level" aria-label="Next level">
-          <span class="btn__text">Next</span>
-          <span aria-hidden="true">&#8594;</span>
-        </button>
-      </div>
-
-      <div class="loop-controls">
-        <button type="button" class="btn btn--secondary" id="btn-toggle-loop">Pause</button>
-        <button type="button" class="btn btn--primary" id="btn-reset-route">Reset</button>
-      </div>
-    </footer>
+    <div class="climbing-bg__particles">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
   </div>
+
+  <!-- =========================================================
+       SCREEN 1: MAIN MENU
+       ========================================================= -->
+  <section class="screen screen--active" id="screen-menu" aria-label="Main Menu">
+    <div class="menu-shell">
+      <div class="menu-card">
+        <header class="menu-hero">
+          <div class="menu-emblem" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 29 L14 10 L20 20 L25 13 L32 29 Z" />
+              <path d="M14 10 L17 15.5 L12 16.5" stroke="#2ec4b6" />
+              <circle cx="25" cy="7" r="2.2" fill="#e86f52" stroke="none" />
+            </svg>
+          </div>
+          <span class="menu-eyebrow">Bouldering &amp; Lead Challenge</span>
+          <h1 class="menu-title">Climbing Route</h1>
+          <p class="menu-tagline">Read the rock, manage your stamina, and top out across 9 progressive grades.</p>
+        </header>
+
+        <nav class="menu-actions" aria-label="Main menu actions">
+          <button type="button" class="menu-btn menu-btn--primary" id="btn-menu-play">
+            <span class="menu-btn__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10-6.5-10-6.5z"/></svg>
+            </span>
+            <span class="menu-btn__content">
+              <span class="menu-btn__label">Play</span>
+              <span class="menu-btn__hint" id="menu-play-hint">V0 · Warm-Up Slab</span>
+            </span>
+            <span class="menu-btn__arrow" aria-hidden="true">&#8594;</span>
+          </button>
+
+          <button type="button" class="menu-btn" id="btn-menu-levels">
+            <span class="menu-btn__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+              </svg>
+            </span>
+            <span class="menu-btn__content">
+              <span class="menu-btn__label">Level Selection</span>
+              <span class="menu-btn__hint" id="menu-unlock-hint">1 / 9 Routes Unlocked</span>
+            </span>
+            <span class="menu-btn__arrow" aria-hidden="true">&#8594;</span>
+          </button>
+
+          <button type="button" class="menu-btn" id="btn-menu-settings">
+            <span class="menu-btn__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </span>
+            <span class="menu-btn__content">
+              <span class="menu-btn__label">Settings</span>
+              <span class="menu-btn__hint">Guides, Motion &amp; Audio</span>
+            </span>
+            <span class="menu-btn__arrow" aria-hidden="true">&#8594;</span>
+          </button>
+
+          <button type="button" class="menu-btn" id="btn-menu-how-to">
+            <span class="menu-btn__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.8-2.5 2.2-2.5 4" />
+                <circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            <span class="menu-btn__content">
+              <span class="menu-btn__label">How to Play</span>
+              <span class="menu-btn__hint">Holds, Stamina &amp; Climbing Basics</span>
+            </span>
+            <span class="menu-btn__arrow" aria-hidden="true">&#8594;</span>
+          </button>
+        </nav>
+
+        <footer class="menu-footer">
+          <div class="menu-stat">
+            <span class="menu-stat__label">Active Grade</span>
+            <strong class="menu-stat__value" id="menu-active-grade">V0</strong>
+          </div>
+          <div class="menu-stat">
+            <span class="menu-stat__label">Routes</span>
+            <strong class="menu-stat__value" id="menu-unlocked-count">1 / 9</strong>
+          </div>
+          <div class="menu-stat">
+            <span class="menu-stat__label">Best Score</span>
+            <strong class="menu-stat__value" id="menu-best-score">0000</strong>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 2: LEVEL SELECTION (9 PROGRESSIVE LEVELS)
+       ========================================================= -->
+  <section class="screen" id="screen-levels" aria-label="Level Selection" hidden>
+    <div class="panel-shell">
+      <header class="panel-header">
+        <button type="button" class="btn btn--ghost" id="btn-levels-back">
+          <span aria-hidden="true">&#8592;</span>
+          <span>Menu</span>
+        </button>
+        <div class="panel-header__titles">
+          <h2 class="panel-title">Level Selection</h2>
+          <p class="panel-subtitle">Choose an unlocked route from V0 slab to V8 roof</p>
+        </div>
+        <span class="summary-pill" id="levels-unlocked-pill">1 / 9 Unlocked</span>
+      </header>
+
+      <div class="levels-feedback" id="levels-feedback" role="status" aria-live="polite"></div>
+
+      <div class="levels-grid" id="level-cards-grid" role="list"></div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 3: SETTINGS
+       ========================================================= -->
+  <section class="screen" id="screen-settings" aria-label="Settings" hidden>
+    <div class="panel-shell panel-shell--narrow">
+      <header class="panel-header">
+        <button type="button" class="btn btn--ghost" id="btn-settings-back">
+          <span aria-hidden="true">&#8592;</span>
+          <span>Menu</span>
+        </button>
+        <div class="panel-header__titles">
+          <h2 class="panel-title">Settings</h2>
+          <p class="panel-subtitle">Customize visual aids, motion, and route preferences</p>
+        </div>
+        <span class="summary-pill">Saved Locally</span>
+      </header>
+
+      <div class="settings-list">
+        <label class="setting-row" for="setting-sound">
+          <div class="setting-row__info">
+            <span class="setting-row__title">Sound Effects</span>
+            <span class="setting-row__desc">Enable chalk, grip, and UI audio cues when available</span>
+          </div>
+          <input type="checkbox" class="toggle-input" id="setting-sound" />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <label class="setting-row" for="setting-reach-ring">
+          <div class="setting-row__info">
+            <span class="setting-row__title">Reach Radius Indicator</span>
+            <span class="setting-row__desc">Display the climber's dashed reach ring on the wall</span>
+          </div>
+          <input type="checkbox" class="toggle-input" id="setting-reach-ring" />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <label class="setting-row" for="setting-elevation-guides">
+          <div class="setting-row__info">
+            <span class="setting-row__title">Wall Elevation Guides</span>
+            <span class="setting-row__desc">Show 25%, 50%, and 75% route height markers</span>
+          </div>
+          <input type="checkbox" class="toggle-input" id="setting-elevation-guides" />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <label class="setting-row" for="setting-reduced-motion">
+          <div class="setting-row__info">
+            <span class="setting-row__title">Reduced Motion</span>
+            <span class="setting-row__desc">Minimize ambient background particles and transitions</span>
+          </div>
+          <input type="checkbox" class="toggle-input" id="setting-reduced-motion" />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <div class="setting-row setting-row--danger">
+          <div class="setting-row__info">
+            <span class="setting-row__title">Reset Route Progress</span>
+            <span class="setting-row__desc">Restore unlocked routes back to Level 1 and clear best score</span>
+          </div>
+          <button type="button" class="btn btn--danger" id="btn-settings-reset">Reset</button>
+        </div>
+      </div>
+
+      <p class="settings-status" id="settings-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 4: HOW TO PLAY
+       ========================================================= -->
+  <section class="screen" id="screen-how-to" aria-label="How to Play" hidden>
+    <div class="panel-shell panel-shell--narrow">
+      <header class="panel-header">
+        <button type="button" class="btn btn--ghost" id="btn-how-to-back">
+          <span aria-hidden="true">&#8592;</span>
+          <span>Menu</span>
+        </button>
+        <div class="panel-header__titles">
+          <h2 class="panel-title">How to Play</h2>
+          <p class="panel-subtitle">Master grip types, reach limits, and stamina pacing</p>
+        </div>
+        <button type="button" class="btn btn--primary" id="btn-how-to-play">Play</button>
+      </header>
+
+      <div class="guide-steps">
+        <article class="guide-card">
+          <span class="guide-card__num">01</span>
+          <h3 class="guide-card__title">Read the Route</h3>
+          <p class="guide-card__text">Each of the 9 levels increases wall angle from an 80° slab to a 135° roof, reducing hold size and spacing.</p>
+        </article>
+        <article class="guide-card">
+          <span class="guide-card__num">02</span>
+          <h3 class="guide-card__title">Respect Your Reach</h3>
+          <p class="guide-card__text">Keep target holds inside the climber's dashed reach ring. Overhangs tighten your effective reach multiplier.</p>
+        </article>
+        <article class="guide-card">
+          <span class="guide-card__num">03</span>
+          <h3 class="guide-card__title">Manage Stamina</h3>
+          <p class="guide-card__text">Holding difficult grips drains stamina faster. Reach the top anchor at 100% progress to unlock the next grade.</p>
+        </article>
+      </div>
+
+      <div class="hold-legend">
+        <h3 class="hold-legend__title">Hold Types</h3>
+        <div class="hold-legend__items">
+          <div class="legend-chip"><span class="legend-dot legend-dot--jug"></span><strong>Jug</strong><span>Deep &amp; forgiving</span></div>
+          <div class="legend-chip"><span class="legend-dot legend-dot--edge"></span><strong>Edge</strong><span>Clean flat ledge</span></div>
+          <div class="legend-chip"><span class="legend-dot legend-dot--crimp"></span><strong>Crimp</strong><span>Narrow finger rail</span></div>
+          <div class="legend-chip"><span class="legend-dot legend-dot--sloper"></span><strong>Sloper</strong><span>Open friction dome</span></div>
+          <div class="legend-chip"><span class="legend-dot legend-dot--pinch"></span><strong>Pinch</strong><span>Thumb-squeeze block</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 5: GAME STAGE (PHASE 1 FOUNDATION + NAVIGATION)
+       ========================================================= -->
+  <section class="screen" id="screen-game" aria-label="Climbing Stage" hidden>
+    <div class="app-shell">
+      <!-- Top HUD -->
+      <header class="hud" aria-label="Game status">
+        <div class="hud__brand">
+          <button type="button" class="btn btn--ghost btn--icon-text" id="btn-game-menu" aria-label="Back to Main Menu">
+            <span aria-hidden="true">&#8592;</span>
+            <span>Menu</span>
+          </button>
+          <div class="hud__title-group">
+            <h2 class="hud__title">Climbing Route</h2>
+            <span class="hud__subtitle" id="hud-route-meta">V0 · Warm-Up Slab · 80°</span>
+          </div>
+        </div>
+
+        <div class="hud__metrics">
+          <!-- Level Metric -->
+          <div class="metric-card metric-card--level">
+            <span class="metric-card__label">Level</span>
+            <div class="metric-card__value-row">
+              <span class="metric-card__value" id="hud-level">1</span>
+              <span class="metric-card__total">/ 9</span>
+              <span class="grade-pill" id="hud-grade">V0</span>
+            </div>
+          </div>
+
+          <!-- Stamina Metric -->
+          <div class="metric-card metric-card--stamina">
+            <div class="metric-card__header">
+              <span class="metric-card__label">Stamina</span>
+              <span class="metric-card__number" id="hud-stamina-text">100%</span>
+            </div>
+            <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="hud-stamina-bar-wrap">
+              <div class="meter__fill" id="hud-stamina-fill" style="width: 100%;"></div>
+            </div>
+          </div>
+
+          <!-- Progress Metric -->
+          <div class="metric-card metric-card--progress">
+            <div class="metric-card__header">
+              <span class="metric-card__label">Progress</span>
+              <span class="metric-card__number" id="hud-progress-text">0%</span>
+            </div>
+            <div class="meter meter--progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-progress-bar-wrap">
+              <div class="meter__fill meter__fill--progress" id="hud-progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Score Metric -->
+          <div class="metric-card metric-card--score">
+            <span class="metric-card__label">Score</span>
+            <span class="metric-card__value metric-card__value--mono" id="hud-score">0000</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Single-Screen Responsive Climbing Canvas -->
+      <main class="stage" id="canvas-stage">
+        <canvas id="game-canvas" aria-label="Climbing Route 2D Canvas"></canvas>
+
+        <div class="stage-overlay" aria-live="polite">
+          <div class="phase-badge">
+            <span class="phase-badge__dot" id="loop-status-dot"></span>
+            <span id="loop-status-text">Foundation Live</span>
+          </div>
+          <div class="reach-pill">
+            <span>Reach</span>
+            <strong id="hud-reach-text">1.00x</strong>
+          </div>
+        </div>
+      </main>
+
+      <!-- Bottom Route & Foundation Controls -->
+      <footer class="control-bar" aria-label="Route selection and controls">
+        <div class="route-nav">
+          <button type="button" class="btn btn--ghost" id="btn-prev-level" aria-label="Previous level">
+            <span aria-hidden="true">&#8592;</span>
+            <span class="btn__text">Prev</span>
+          </button>
+
+          <div class="level-pips" id="level-pips" role="tablist" aria-label="Select route level"></div>
+
+          <button type="button" class="btn btn--ghost" id="btn-next-level" aria-label="Next level">
+            <span class="btn__text">Next</span>
+            <span aria-hidden="true">&#8594;</span>
+          </button>
+        </div>
+
+        <div class="loop-controls">
+          <button type="button" class="btn btn--ghost" id="btn-game-levels">Levels</button>
+          <button type="button" class="btn btn--secondary" id="btn-toggle-loop">Pause</button>
+          <button type="button" class="btn btn--primary" id="btn-reset-route">Reset</button>
+        </div>
+      </footer>
+    </div>
+  </section>
 
   <script type="module" src="js/main.js"></script>
 </body>

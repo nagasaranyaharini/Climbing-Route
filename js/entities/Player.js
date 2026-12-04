@@ -29,15 +29,17 @@ export class Player {
     ctx.clip();
 
     // Reach radius ring placeholder
-    ctx.strokeStyle = 'rgba(46, 196, 182, 0.34)';
-    ctx.fillStyle = 'rgba(46, 196, 182, 0.05)';
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    ctx.arc(centerX, centerY - 12 * scale, reachRadius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (snapshot.settings?.showReachRing !== false) {
+      ctx.strokeStyle = 'rgba(46, 196, 182, 0.34)';
+      ctx.fillStyle = 'rgba(46, 196, 182, 0.05)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(centerX, centerY - 12 * scale, reachRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Climber limbs (placeholder rig)
     ctx.strokeStyle = '#cbd5e1';

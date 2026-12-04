@@ -5,9 +5,10 @@ import { ClimbingWall } from './entities/ClimbingWall.js';
 import { HoldSystem } from './entities/HoldSystem.js';
 import { Player } from './entities/Player.js';
 import { HudManager } from './ui/HudManager.js';
+import { MenuManager } from './ui/MenuManager.js';
 
 /**
- * Climbing Route — Phase 1 Foundation Entry Point
+ * Climbing Route — Entry Point (Phase 1 Foundation + Phase 2 Main Menu)
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -18,7 +19,6 @@ function bootstrap() {
   const holdSystem = new HoldSystem();
   const player = new Player();
 
-  // Pre-populate holds for Level 1
   holdSystem.generateForLevel(gameState.getSnapshot().levelConfig);
 
   const canvasManager = new CanvasManager(canvas, stage);
@@ -36,7 +36,9 @@ function bootstrap() {
 
     canvasManager.clear();
 
-    const wallBounds = wall.render(ctx, width, height, snapshot.levelConfig);
+    const wallBounds = wall.render(ctx, width, height, snapshot.levelConfig, {
+      showElevationGuides: snapshot.settings.showElevationGuides
+    });
     holdSystem.render(ctx, wallBounds, snapshot.levelConfig);
 
     const startHold = holdSystem.getStartHold();
@@ -62,26 +64,46 @@ function bootstrap() {
         gameLoop.resume();
         gameState.setStatus('running');
       }
+    },
+    onOpenMenu: () => {
+      gameState.setScreen('menu');
+    },
+    onOpenLevels: () => {
+      gameState.setScreen('levels');
     }
   });
 
-  // Ensure Canvas resizes immediately re-render even while paused
+  const menu = new MenuManager(gameState, {
+    onEnterGame: () => {
+      requestAnimationFrame(() => {
+        canvasManager.resize();
+        gameLoop.resume();
+        gameState.setStatus('running');
+        render();
+      });
+    },
+    onLeaveGame: () => {
+      gameLoop.pause();
+      gameState.setStatus('paused');
+    }
+  });
+
   canvasManager.onResize = () => {
-    if (gameLoop.isPaused()) {
+    if (gameState.getSnapshot().screen === 'game' && gameLoop.isPaused()) {
       render();
     }
   };
 
-  gameLoop.start();
-
-  // Expose minimal read-only debug handle for foundation verification
+  // Expose minimal debug handle for automated verification
   window.__CLIMBING_ROUTE__ = {
     getState: () => gameState.getSnapshot(),
+    setScreen: (screen) => gameState.setScreen(screen),
     getHoldCount: () => holdSystem.getHolds().length,
     destroy: () => {
       gameLoop.stop();
       canvasManager.destroy();
       hud.destroy();
+      menu.destroy();
     }
   };
 }

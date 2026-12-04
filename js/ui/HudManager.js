@@ -1,12 +1,12 @@
 import { LEVELS, TOTAL_LEVELS } from '../config/levels.js';
 
 /**
- * Synchronizes GameState snapshots with the DOM HUD and level/loop controls.
+ * Synchronizes GameState snapshots with the in-game DOM HUD and route controls.
  */
 export class HudManager {
   /**
    * @param {import('../core/GameState.js').GameState} gameState
-   * @param {{ onToggleLoop: () => void, onReset: () => void }} actions
+   * @param {{ onToggleLoop: () => void, onReset: () => void, onOpenMenu: () => void, onOpenLevels: () => void }} actions
    */
   constructor(gameState, actions) {
     this.gameState = gameState;
@@ -31,6 +31,8 @@ export class HudManager {
     this.btnNext = document.getElementById('btn-next-level');
     this.btnToggleLoop = document.getElementById('btn-toggle-loop');
     this.btnReset = document.getElementById('btn-reset-route');
+    this.btnGameMenu = document.getElementById('btn-game-menu');
+    this.btnGameLevels = document.getElementById('btn-game-levels');
 
     this._pipButtons = [];
     this._buildLevelPips();
@@ -72,10 +74,18 @@ export class HudManager {
     this.btnReset.addEventListener('click', () => {
       this.actions.onReset();
     });
+
+    this.btnGameMenu.addEventListener('click', () => {
+      this.actions.onOpenMenu();
+    });
+
+    this.btnGameLevels.addEventListener('click', () => {
+      this.actions.onOpenLevels();
+    });
   }
 
   render(snapshot) {
-    const { level, stamina, maxStamina, progress, score, reach, status, levelConfig } = snapshot;
+    const { level, unlockedLevel, stamina, maxStamina, progress, score, reach, status, levelConfig } = snapshot;
 
     this.elLevel.textContent = String(level);
     this.elGrade.textContent = levelConfig.grade;
@@ -102,11 +112,15 @@ export class HudManager {
     this.elLoopDot.classList.toggle('phase-badge__dot--paused', isPaused);
 
     this.btnPrev.disabled = level <= 1;
-    this.btnNext.disabled = level >= TOTAL_LEVELS;
+    this.btnNext.disabled = level >= Math.min(TOTAL_LEVELS, unlockedLevel);
 
     this._pipButtons.forEach((btn, idx) => {
-      const isActive = idx + 1 === level;
+      const levelNum = idx + 1;
+      const isUnlocked = levelNum <= unlockedLevel;
+      const isActive = levelNum === level;
+      btn.disabled = !isUnlocked;
       btn.classList.toggle('level-pip--active', isActive);
+      btn.classList.toggle('level-pip--locked', !isUnlocked);
       btn.setAttribute('aria-selected', String(isActive));
     });
   }

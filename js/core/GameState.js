@@ -1,26 +1,73 @@
 import { getLevelConfig, TOTAL_LEVELS } from '../config/levels.js';
 
+const STORAGE_KEY = 'climbing-route-state-v1';
+
+const DEFAULT_SETTINGS = Object.freeze({
+  soundEnabled: true,
+  showReachRing: true,
+  showElevationGuides: true,
+  reducedMotion: false
+});
+
 /**
  * Centralized state store for Climbing Route.
- * Manages stamina, reach, score, route progress, level selection, and loop status.
+ * Manages active screen, level unlocks, user settings, stamina, reach, score, and route progress.
  */
 export class GameState {
   constructor() {
     this._listeners = new Set();
+    const saved = this._loadPersisted();
+
     this._state = {
+      screen: 'menu', // 'menu' | 'levels' | 'settings' | 'how-to-play' | 'game'
       level: 1,
       totalLevels: TOTAL_LEVELS,
+      unlockedLevel: saved.unlockedLevel,
+      bestScore: saved.bestScore,
+      settings: { ...DEFAULT_SETTINGS, ...saved.settings },
       stamina: 100,
       maxStamina: 100,
       baseReach: 1.0,
       reach: 1.0,
       progress: 0,
       score: 0,
-      status: 'running', // 'ready' | 'running' | 'paused'
+      status: 'paused', // 'running' | 'paused'
       elapsedTime: 0
     };
 
-    this._applyLevelParameters(1);
+    this._applyLevelParameters(this._state.level);
+  }
+
+  _loadPersisted() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        return { unlockedLevel: 1, bestScore: 0, settings: {} };
+      }
+      const parsed = JSON.parse(raw);
+      const unlockedLevel = Math.max(
+        1,
+        Math.min(TOTAL_LEVELS, Number(parsed.unlockedLevel) || 1)
+      );
+      const bestScore = Math.max(0, Number(parsed.bestScore) || 0);
+      const settings = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
+      return { unlockedLevel, bestScore, settings };
+    } catch {
+      return { unlockedLevel: 1, bestScore: 0, settings: {} };
+    }
+  }
+
+  _persist() {
+    try {
+      const payload = {
+        unlockedLevel: this._state.unlockedLevel,
+        bestScore: this._state.bestScore,
+        settings: this._state.settings
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors in private/restricted contexts
+    }
   }
 
   /**
@@ -29,6 +76,7 @@ export class GameState {
   getSnapshot() {
     return {
       ...this._state,
+      settings: { ...this._state.settings },
       levelConfig: getLevelConfig(this._state.level)
     };
   }
@@ -57,15 +105,60 @@ export class GameState {
     this._state.reach = Number((this._state.baseReach * config.reachMultiplier).toFixed(2));
   }
 
+  setScreen(screen) {
+    const allowed = new Set(['menu', 'levels', 'settings', 'how-to-play', 'game']);
+    if (!allowed.has(screen) || this._state.screen === screen) return;
+    this._state.screen = screen;
+    this._notify();
+  }
+
+  isLevelUnlocked(levelNumber) {
+    return levelNumber >= 1 && levelNumber <= this._state.unlockedLevel;
+  }
+
+  unlockUpTo(levelNumber) {
+    const clamped = Math.max(1, Math.min(TOTAL_LEVELS, Math.round(levelNumber)));
+    if (clamped > this._state.unlockedLevel) {
+      this._state.unlockedLevel = clamped;
+      this._persist();
+      this._notify();
+    }
+  }
+
   /**
-   * Switches to one of the 9 planned levels and resets route-specific progress/stamina.
+   * Selects an unlocked level and resets route-specific progress/stamina.
    * @param {number} levelNumber
+   * @returns {boolean} whether the level was unlocked and selected
    */
   setLevel(levelNumber) {
     const clamped = Math.max(1, Math.min(TOTAL_LEVELS, Math.round(levelNumber)));
+    if (!this.isLevelUnlocked(clamped)) {
+      return false;
+    }
     this._applyLevelParameters(clamped);
     this._state.stamina = this._state.maxStamina;
     this._state.progress = 0;
+    this._notify();
+    return true;
+  }
+
+  updateSettings(partial) {
+    this._state.settings = {
+      ...this._state.settings,
+      ...partial
+    };
+    this._persist();
+    this._notify();
+  }
+
+  resetProgress() {
+    this._state.unlockedLevel = 1;
+    this._state.bestScore = 0;
+    this._state.score = 0;
+    this._state.progress = 0;
+    this._state.stamina = this._state.maxStamina;
+    this._applyLevelParameters(1);
+    this._persist();
     this._notify();
   }
 
@@ -96,6 +189,10 @@ export class GameState {
   addScore(points) {
     if (!Number.isFinite(points) || points === 0) return;
     this._state.score = Math.max(0, Math.round(this._state.score + points));
+    if (this._state.score > this._state.bestScore) {
+      this._state.bestScore = this._state.score;
+      this._persist();
+    }
     this._notify();
   }
 
