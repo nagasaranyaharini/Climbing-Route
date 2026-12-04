@@ -9,6 +9,17 @@ const DEFAULT_SETTINGS = Object.freeze({
   reducedMotion: false
 });
 
+const HOLD_STAMINA_FACTOR = Object.freeze({
+  jug: 1.0,
+  edge: 1.15,
+  crimp: 1.35,
+  sloper: 1.45,
+  pinch: 1.55
+});
+
+const LOW_STAMINA_THRESHOLD = 25;
+const LOW_STAMINA_REACH_FACTOR = 0.88;
+
 /**
  * Centralized state store for Climbing Route.
  * Manages active screen, level unlocks, user settings, stamina, reach, score, and route progress.
@@ -27,6 +38,8 @@ export class GameState {
       settings: { ...DEFAULT_SETTINGS, ...saved.settings },
       stamina: 100,
       maxStamina: 100,
+      isResting: false,
+      isFatigued: false,
       baseReach: 1.0,
       reach: 1.0,
       progress: 0,
@@ -99,10 +112,20 @@ export class GameState {
     }
   }
 
+  _recomputeReach() {
+    const config = getLevelConfig(this._state.level);
+    const fatigued = this._state.stamina < LOW_STAMINA_THRESHOLD;
+    this._state.isFatigued = fatigued;
+    const fatigueFactor = fatigued ? LOW_STAMINA_REACH_FACTOR : 1.0;
+    this._state.reach = Number(
+      (this._state.baseReach * config.reachMultiplier * fatigueFactor).toFixed(2)
+    );
+  }
+
   _applyLevelParameters(levelNumber) {
     const config = getLevelConfig(levelNumber);
     this._state.level = config.id;
-    this._state.reach = Number((this._state.baseReach * config.reachMultiplier).toFixed(2));
+    this._recomputeReach();
   }
 
   setScreen(screen) {
@@ -135,9 +158,10 @@ export class GameState {
     if (!this.isLevelUnlocked(clamped)) {
       return false;
     }
-    this._applyLevelParameters(clamped);
     this._state.stamina = this._state.maxStamina;
+    this._state.isResting = true;
     this._state.progress = 0;
+    this._applyLevelParameters(clamped);
     this._notify();
     return true;
   }
@@ -157,15 +181,70 @@ export class GameState {
     this._state.score = 0;
     this._state.progress = 0;
     this._state.stamina = this._state.maxStamina;
+    this._state.isResting = true;
     this._applyLevelParameters(1);
     this._persist();
     this._notify();
+  }
+
+  /**
+   * Calculates stamina cost for moving from one hold to another.
+   * Scales with level drain rate, target hold difficulty, and climb distance.
+   */
+  calculateMoveCost(fromHold, toHold) {
+    const config = getLevelConfig(this._state.level);
+    const holdFactor = HOLD_STAMINA_FACTOR[toHold?.type] || 1.0;
+    const distNorm =
+      fromHold && toHold
+        ? Math.hypot(toHold.nx - fromHold.nx, toHold.ny - fromHold.ny)
+        : 0.12;
+    const distScale = Math.max(0.75, Math.min(1.45, distNorm / 0.11));
+    const rawCost = (4 + config.staminaDrainRate * 1.45) * holdFactor * distScale;
+    return Math.max(4, Math.min(35, Math.round(rawCost)));
+  }
+
+  canAffordMove(cost) {
+    return this._state.stamina >= cost;
+  }
+
+  consumeStamina(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return false;
+    if (this._state.stamina < amount) return false;
+    this._state.stamina = Math.max(0, Number((this._state.stamina - amount).toFixed(2)));
+    this._recomputeReach();
+    this._notify();
+    return true;
+  }
+
+  /**
+   * Regenerates stamina only when resting at a designated rest hold.
+   */
+  regenerateStamina(dt, isOnRestHold) {
+    const resting = Boolean(isOnRestHold) && this._state.stamina < this._state.maxStamina;
+    const prevResting = this._state.isResting;
+    this._state.isResting = Boolean(isOnRestHold);
+
+    if (!resting) {
+      if (prevResting !== this._state.isResting) {
+        this._notify();
+      }
+      return 0;
+    }
+
+    const config = getLevelConfig(this._state.level);
+    const rate = config.staminaRecoveryRate * 2.4;
+    const before = this._state.stamina;
+    this._state.stamina = Math.min(this._state.maxStamina, Number((before + rate * dt).toFixed(2)));
+    this._recomputeReach();
+    this._notify();
+    return this._state.stamina - before;
   }
 
   setStamina(value) {
     const clamped = Math.max(0, Math.min(this._state.maxStamina, value));
     if (clamped !== this._state.stamina) {
       this._state.stamina = clamped;
+      this._recomputeReach();
       this._notify();
     }
   }
@@ -209,6 +288,7 @@ export class GameState {
 
   resetRoute() {
     this._state.stamina = this._state.maxStamina;
+    this._state.isResting = true;
     this._state.progress = 0;
     this._state.score = 0;
     this._applyLevelParameters(this._state.level);

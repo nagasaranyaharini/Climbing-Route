@@ -29,6 +29,32 @@ export class Player {
       ny: 0.93,
       alpha: 0
     };
+
+    this._staminaCue = {
+      active: false,
+      text: '',
+      color: '#f4a261',
+      nx: 0.5,
+      ny: 0.93,
+      age: 0,
+      duration: 0.75
+    };
+  }
+
+  isMoving() {
+    return this._move.active;
+  }
+
+  triggerStaminaCue(text, color = '#f4a261') {
+    this._staminaCue = {
+      active: true,
+      text,
+      color,
+      nx: this.nx,
+      ny: this.ny,
+      age: 0,
+      duration: 0.75
+    };
   }
 
   setOnArrive(callback) {
@@ -162,6 +188,13 @@ export class Player {
       }
     }
 
+    if (this._staminaCue.active) {
+      this._staminaCue.age += dt;
+      if (this._staminaCue.age >= this._staminaCue.duration) {
+        this._staminaCue.active = false;
+      }
+    }
+
     if (!this._move.active) return;
 
     this._move.progress = Math.min(1, this._move.progress + dt / this._move.duration);
@@ -236,8 +269,12 @@ export class Player {
 
     // Reach radius ring centered on active hold anchor
     if (snapshot.settings?.showReachRing !== false) {
-      ctx.strokeStyle = 'rgba(46, 196, 182, 0.34)';
-      ctx.fillStyle = 'rgba(46, 196, 182, 0.05)';
+      ctx.strokeStyle = snapshot.isFatigued
+        ? 'rgba(244, 162, 97, 0.45)'
+        : 'rgba(46, 196, 182, 0.34)';
+      ctx.fillStyle = snapshot.isFatigued
+        ? 'rgba(244, 162, 97, 0.05)'
+        : 'rgba(46, 196, 182, 0.05)';
       ctx.lineWidth = 1.4;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
@@ -245,6 +282,16 @@ export class Player {
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Soft recovery aura when regenerating stamina on a rest hold
+    if (snapshot.isResting && snapshot.stamina < snapshot.maxStamina && !this._move.active) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 4.2);
+      ctx.strokeStyle = `rgba(52, 211, 153, ${0.22 + pulse * 0.25})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy - 4 * scale, 22 * scale + pulse * 4, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Articulated 2D climber sprite
@@ -380,6 +427,22 @@ export class Player {
     ctx.moveTo(cx - 6 * scale, cy - 25.5 * scale);
     ctx.lineTo(cx + 6 * scale, cy - 25.5 * scale);
     ctx.stroke();
+
+    // Floating stamina feedback cue (e.g. "-9%" or "Low Stamina")
+    if (this._staminaCue.active) {
+      const cueRatio = this._staminaCue.age / this._staminaCue.duration;
+      const cueAlpha = Math.max(0, 1 - cueRatio);
+      const cuePos = holdSystem.toPixelPosition(
+        { nx: this._staminaCue.nx, ny: this._staminaCue.ny },
+        wallBounds
+      );
+      ctx.globalAlpha = cueAlpha;
+      ctx.font = `700 ${Math.round(11 * scale)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = this._staminaCue.color;
+      ctx.fillText(this._staminaCue.text, cuePos.x, cuePos.y - 26 * scale - cueRatio * 20 * scale);
+      ctx.globalAlpha = 1;
+    }
 
     ctx.restore();
   }

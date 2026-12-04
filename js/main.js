@@ -8,7 +8,7 @@ import { HudManager } from './ui/HudManager.js';
 import { MenuManager } from './ui/MenuManager.js';
 
 /**
- * Climbing Route — Entry Point (Phase 3: Climbing Wall & Player System)
+ * Climbing Route — Entry Point (Phase 4: Stamina & Reach Mechanics)
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -60,7 +60,36 @@ function bootstrap() {
     clearTimeout(interaction.rejectTimer);
     interaction.rejectTimer = setTimeout(() => {
       interaction.rejectedHoldId = null;
-    }, 420);
+    }, 450);
+  };
+
+  const attemptMoveToHold = (targetHold, wallBounds) => {
+    if (!targetHold) return { accepted: false, reason: 'no-target' };
+    if (player.isMoving()) return { accepted: false, reason: 'busy' };
+    if (targetHold.id === player.currentHoldId) return { accepted: false, reason: 'same-hold' };
+
+    const snapshot = gameState.getSnapshot();
+    const currentHold = holdSystem.getHoldById(player.currentHoldId) || holdSystem.getStartHold();
+
+    if (!player.isHoldReachable(targetHold, holdSystem, wallBounds, snapshot.reach)) {
+      flashRejectedHold(targetHold.id);
+      return { accepted: false, reason: 'out-of-reach' };
+    }
+
+    const moveCost = gameState.calculateMoveCost(currentHold, targetHold);
+    if (!gameState.canAffordMove(moveCost)) {
+      flashRejectedHold(targetHold.id);
+      hud.showInsufficientStamina(moveCost);
+      player.triggerStaminaCue(`Need ${moveCost}%`, '#ef4444');
+      return { accepted: false, reason: 'insufficient-stamina', required: moveCost };
+    }
+
+    const result = player.moveToHold(targetHold, holdSystem, wallBounds, snapshot.reach);
+    if (result.accepted) {
+      gameState.consumeStamina(moveCost);
+      player.triggerStaminaCue(`-${moveCost}%`, '#f4a261');
+    }
+    return { ...result, cost: moveCost };
   };
 
   const getPointerCoords = (event) => {
@@ -85,8 +114,12 @@ function bootstrap() {
       return;
     }
 
+    const currentHold = holdSystem.getHoldById(player.currentHoldId) || holdSystem.getStartHold();
     const reachable = player.isHoldReachable(hit, holdSystem, wallBounds, snapshot.reach);
-    canvas.style.cursor = reachable ? 'pointer' : 'not-allowed';
+    const cost = gameState.calculateMoveCost(currentHold, hit);
+    const affordable = gameState.canAffordMove(cost);
+
+    canvas.style.cursor = reachable && affordable ? 'pointer' : 'not-allowed';
   };
 
   const handlePointerDown = (event) => {
@@ -98,10 +131,7 @@ function bootstrap() {
     const hit = holdSystem.findHoldAtPoint(x, y, wallBounds);
     if (!hit) return;
 
-    const result = player.moveToHold(hit, holdSystem, wallBounds, snapshot.reach);
-    if (!result.accepted && result.reason === 'out-of-reach') {
-      flashRejectedHold(hit.id);
-    }
+    attemptMoveToHold(hit, wallBounds);
   };
 
   const handleKeyDown = (event) => {
@@ -158,7 +188,7 @@ function bootstrap() {
     }
 
     if (bestHold) {
-      player.moveToHold(bestHold, holdSystem, wallBounds, snapshot.reach);
+      attemptMoveToHold(bestHold, wallBounds);
     }
   };
 
@@ -170,6 +200,13 @@ function bootstrap() {
     gameState.advanceTime(dt);
     const wallBounds = getWallBounds();
     player.update(dt, wall, wallBounds, holdSystem);
+
+    if (!player.isMoving()) {
+      const currentHold = holdSystem.getHoldById(player.currentHoldId);
+      gameState.regenerateStamina(dt, Boolean(currentHold?.isRestHold));
+    } else {
+      gameState.regenerateStamina(0, false);
+    }
   };
 
   const render = () => {
@@ -186,17 +223,35 @@ function bootstrap() {
     const currentHold = holdSystem.getHoldById(player.currentHoldId) || holdSystem.getStartHold();
     const anchorPos = holdSystem.toPixelPosition(currentHold, wallBounds);
     const reachRadius = player.getReachRadius(wallBounds, snapshot.reach);
-    const reachableIds = new Set(
-      holdSystem
-        .getReachableHolds(anchorPos.x, anchorPos.y, reachRadius, wallBounds, currentHold.id)
-        .map((h) => h.id)
+    const reachableHolds = holdSystem.getReachableHolds(
+      anchorPos.x,
+      anchorPos.y,
+      reachRadius,
+      wallBounds,
+      currentHold.id
     );
+
+    const reachableIds = new Set();
+    const affordableIds = new Set();
+    const costByHoldId = new Map();
+
+    for (const hold of reachableHolds) {
+      reachableIds.add(hold.id);
+      const cost = gameState.calculateMoveCost(currentHold, hold);
+      costByHoldId.set(hold.id, cost);
+      if (gameState.canAffordMove(cost)) {
+        affordableIds.add(hold.id);
+      }
+    }
 
     holdSystem.render(ctx, wallBounds, snapshot.levelConfig, {
       activeHoldId: player.currentHoldId,
       hoveredHoldId: interaction.hoveredHoldId,
       reachableIds,
-      rejectedHoldId: interaction.rejectedHoldId
+      affordableIds,
+      costByHoldId,
+      rejectedHoldId: interaction.rejectedHoldId,
+      animTime: snapshot.elapsedTime
     });
 
     player.render(ctx, wall, wallBounds, holdSystem, snapshot);
@@ -255,6 +310,9 @@ function bootstrap() {
   window.__CLIMBING_ROUTE__ = {
     getState: () => gameState.getSnapshot(),
     setScreen: (screen) => gameState.setScreen(screen),
+    unlockAllForTest: () => gameState.unlockUpTo(9),
+    setLevel: (lvl) => gameState.setLevel(lvl),
+    setStamina: (val) => gameState.setStamina(val),
     getHoldCount: () => holdSystem.getHolds().length,
     getHolds: () => holdSystem.getHolds().map((h) => ({ ...h })),
     getPlayerState: () => {
@@ -269,10 +327,16 @@ function bootstrap() {
       };
     },
     moveToHoldIndex: (index) => {
-      const holds = holdSystem.getHolds();
-      const target = holds[index];
+      const target = holdSystem.getHolds()[index];
+      return attemptMoveToHold(target, getWallBounds());
+    },
+    getReachableHoldIndices: () => {
       const wb = getWallBounds();
-      return player.moveToHold(target, holdSystem, wb, gameState.getSnapshot().reach);
+      const snapshot = gameState.getSnapshot();
+      const cur = holdSystem.getHoldById(player.currentHoldId) || holdSystem.getStartHold();
+      const anchor = holdSystem.toPixelPosition(cur, wb);
+      const r = player.getReachRadius(wb, snapshot.reach);
+      return holdSystem.getReachableHolds(anchor.x, anchor.y, r, wb, cur.id).map((h) => h.index);
     },
     testHoldCollision: (index) => {
       const target = holdSystem.getHolds()[index];

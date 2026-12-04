@@ -15,13 +15,16 @@ export class HudManager {
     this.elLevel = document.getElementById('hud-level');
     this.elGrade = document.getElementById('hud-grade');
     this.elRouteMeta = document.getElementById('hud-route-meta');
+    this.elStaminaCard = document.querySelector('.metric-card--stamina');
     this.elStaminaText = document.getElementById('hud-stamina-text');
     this.elStaminaFill = document.getElementById('hud-stamina-fill');
+    this.elStaminaGhost = document.getElementById('hud-stamina-ghost');
     this.elStaminaWrap = document.getElementById('hud-stamina-bar-wrap');
     this.elProgressText = document.getElementById('hud-progress-text');
     this.elProgressFill = document.getElementById('hud-progress-fill');
     this.elProgressWrap = document.getElementById('hud-progress-bar-wrap');
     this.elScore = document.getElementById('hud-score');
+    this.elReachPill = document.getElementById('hud-reach-pill');
     this.elReachText = document.getElementById('hud-reach-text');
     this.elLoopDot = document.getElementById('loop-status-dot');
     this.elLoopText = document.getElementById('loop-status-text');
@@ -35,6 +38,9 @@ export class HudManager {
     this.btnGameLevels = document.getElementById('btn-game-levels');
 
     this._pipButtons = [];
+    this._blockedMessage = null;
+    this._blockedTimer = null;
+
     this._buildLevelPips();
     this._bindEvents();
     this._unsubscribe = this.gameState.subscribe((snapshot) => this.render(snapshot));
@@ -84,8 +90,36 @@ export class HudManager {
     });
   }
 
+  showInsufficientStamina(requiredCost) {
+    this._blockedMessage = `Insufficient Stamina (Need ${requiredCost}%)`;
+    this.elStaminaCard.classList.remove('metric-card--stamina-blocked');
+    void this.elStaminaCard.offsetWidth;
+    this.elStaminaCard.classList.add('metric-card--stamina-blocked');
+
+    clearTimeout(this._blockedTimer);
+    this._blockedTimer = setTimeout(() => {
+      this._blockedMessage = null;
+      this.elStaminaCard.classList.remove('metric-card--stamina-blocked');
+      this.render(this.gameState.getSnapshot());
+    }, 1400);
+
+    this.render(this.gameState.getSnapshot());
+  }
+
   render(snapshot) {
-    const { level, unlockedLevel, stamina, maxStamina, progress, score, reach, status, levelConfig } = snapshot;
+    const {
+      level,
+      unlockedLevel,
+      stamina,
+      maxStamina,
+      isResting,
+      isFatigued,
+      progress,
+      score,
+      reach,
+      status,
+      levelConfig
+    } = snapshot;
 
     this.elLevel.textContent = String(level);
     this.elGrade.textContent = levelConfig.grade;
@@ -94,9 +128,15 @@ export class HudManager {
     const staminaPct = Math.round((stamina / maxStamina) * 100);
     this.elStaminaText.textContent = `${staminaPct}%`;
     this.elStaminaFill.style.width = `${staminaPct}%`;
+    if (this.elStaminaGhost) {
+      this.elStaminaGhost.style.width = `${staminaPct}%`;
+    }
     this.elStaminaWrap.setAttribute('aria-valuenow', String(staminaPct));
     this.elStaminaFill.classList.toggle('meter__fill--warn', staminaPct <= 50 && staminaPct > 25);
     this.elStaminaFill.classList.toggle('meter__fill--critical', staminaPct <= 25);
+
+    const activelyResting = isResting && stamina < maxStamina;
+    this.elStaminaCard.classList.toggle('metric-card--resting', activelyResting);
 
     const progressPct = Math.round(progress);
     this.elProgressText.textContent = `${progressPct}%`;
@@ -104,11 +144,22 @@ export class HudManager {
     this.elProgressWrap.setAttribute('aria-valuenow', String(progressPct));
 
     this.elScore.textContent = String(score).padStart(4, '0');
-    this.elReachText.textContent = `${reach.toFixed(2)}x`;
+    this.elReachText.textContent = isFatigued ? `${reach.toFixed(2)}x (Low)` : `${reach.toFixed(2)}x`;
+    if (this.elReachPill) {
+      this.elReachPill.classList.toggle('reach-pill--fatigued', Boolean(isFatigued));
+    }
 
     const isPaused = status === 'paused';
     this.btnToggleLoop.textContent = isPaused ? 'Resume' : 'Pause';
-    this.elLoopText.textContent = isPaused ? 'Loop Paused' : 'Foundation Live';
+    if (this._blockedMessage) {
+      this.elLoopText.textContent = this._blockedMessage;
+    } else if (isPaused) {
+      this.elLoopText.textContent = 'Loop Paused';
+    } else if (activelyResting) {
+      this.elLoopText.textContent = 'Rest Hold · Recovering';
+    } else {
+      this.elLoopText.textContent = isResting ? 'Rest Hold' : 'Climbing';
+    }
     this.elLoopDot.classList.toggle('phase-badge__dot--paused', isPaused);
 
     this.btnPrev.disabled = level <= 1;
@@ -126,6 +177,7 @@ export class HudManager {
   }
 
   destroy() {
+    clearTimeout(this._blockedTimer);
     if (this._unsubscribe) {
       this._unsubscribe();
     }

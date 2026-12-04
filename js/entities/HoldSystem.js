@@ -8,8 +8,8 @@ const HOLD_PALETTE = Object.freeze({
 
 /**
  * Climbing hold system.
- * Generates climbable, visually distinct holds with varied shapes and colors
- * for each of the 9 levels, and supports reachability & hit-testing queries.
+ * Generates climbable, visually distinct holds (including designated rest holds)
+ * for each of the 9 levels, and renders reachable vs disabled states.
  */
 export class HoldSystem {
   constructor() {
@@ -19,7 +19,7 @@ export class HoldSystem {
 
   /**
    * Builds deterministic, climbable holds for the given level configuration.
-   * Each consecutive hold stays within safe horizontal bounds and climbable spacing.
+   * Designates rest holds where stamina can regenerate.
    * @param {object} levelConfig
    */
   generateForLevel(levelConfig) {
@@ -27,6 +27,7 @@ export class HoldSystem {
     const count = levelConfig.holdCount;
     const types = levelConfig.allowedHoldTypes;
     const holds = [];
+    const restStep = levelConfig.id <= 4 ? 3 : 4;
 
     let prevNx = 0.5;
 
@@ -47,12 +48,20 @@ export class HoldSystem {
 
       let type = types[i % types.length];
       let role = 'intermediate';
+      let isRestHold = false;
+
       if (i === 0) {
         type = 'jug';
         role = 'start';
+        isRestHold = true;
       } else if (i === count - 1) {
         type = 'jug';
         role = 'finish';
+        isRestHold = true;
+      } else if (i % restStep === 0 && i < count - 1) {
+        type = 'jug';
+        role = 'rest';
+        isRestHold = true;
       }
 
       holds.push({
@@ -62,9 +71,10 @@ export class HoldSystem {
         ny,
         type,
         role,
+        isRestHold,
         progressPct: Math.round(progress * 100),
         scale:
-          role === 'start' || role === 'finish'
+          role === 'start' || role === 'finish' || isRestHold
             ? Math.max(1.08, levelConfig.holdScale)
             : levelConfig.holdScale,
         rotation: ((i * 37 + levelConfig.id * 19) % 44) - 22
@@ -78,12 +88,29 @@ export class HoldSystem {
     return this._holds;
   }
 
+  getRestHolds() {
+    return this._holds.filter((h) => h.isRestHold);
+  }
+
   getHoldById(id) {
     return this._holds.find((h) => h.id === id) || null;
   }
 
   getStartHold() {
-    return this._holds[0] || { id: 'fallback-start', index: 0, nx: 0.5, ny: 0.93, type: 'jug', role: 'start', progressPct: 0, scale: 1.1, rotation: 0 };
+    return (
+      this._holds[0] || {
+        id: 'fallback-start',
+        index: 0,
+        nx: 0.5,
+        ny: 0.93,
+        type: 'jug',
+        role: 'start',
+        isRestHold: true,
+        progressPct: 0,
+        scale: 1.1,
+        rotation: 0
+      }
+    );
   }
 
   /**
@@ -101,10 +128,6 @@ export class HoldSystem {
 
   /**
    * Finds the closest hold colliding with a pointer/target coordinate.
-   * @param {number} px
-   * @param {number} py
-   * @param {object} wallBounds
-   * @param {number} [padding=14]
    */
   findHoldAtPoint(px, py, wallBounds, padding = 14) {
     let bestHold = null;
@@ -145,7 +168,10 @@ export class HoldSystem {
       activeHoldId = null,
       hoveredHoldId = null,
       reachableIds = new Set(),
-      rejectedHoldId = null
+      affordableIds = new Set(),
+      costByHoldId = new Map(),
+      rejectedHoldId = null,
+      animTime = 0
     } = interaction;
 
     // Faint preview route spline connecting holds
@@ -165,52 +191,84 @@ export class HoldSystem {
 
     for (const hold of this._holds) {
       const pos = this.toPixelPosition(hold, wallBounds);
+      const isReachable = reachableIds.has(hold.id);
+      const canAfford = affordableIds.has(hold.id);
       this._drawHold(ctx, pos.x, pos.y, pos.radius, hold, {
         isActive: hold.id === activeHoldId,
         isHovered: hold.id === hoveredHoldId,
-        isReachable: reachableIds.has(hold.id),
-        isRejected: hold.id === rejectedHoldId
+        isReachable,
+        canAfford,
+        moveCost: costByHoldId.get(hold.id) ?? null,
+        isRejected: hold.id === rejectedHoldId,
+        animTime
       });
     }
   }
 
   _drawHold(ctx, x, y, radius, hold, state) {
     const palette = HOLD_PALETTE[hold.type] || HOLD_PALETTE.jug;
+    const isDisabled = !state.isActive && (!state.isReachable || !state.canAfford);
 
     ctx.save();
     ctx.translate(x, y);
 
-    // Reachable / Active / Rejected outer indicator ring
+    // Dim unreachable holds visually so reachable holds stand out
+    if (!state.isActive && !state.isReachable) {
+      ctx.globalAlpha = 0.44;
+    } else if (!state.isActive && state.isReachable && !state.canAfford) {
+      ctx.globalAlpha = 0.72;
+    }
+
+    // Rest hold emerald aura
+    if (hold.isRestHold) {
+      const pulse = 0.5 + 0.5 * Math.sin(state.animTime * 3.2);
+      ctx.strokeStyle = `rgba(52, 211, 153, ${0.35 + pulse * 0.3})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 7 + pulse * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Reachable / Active / Insufficient / Rejected ring
     if (state.isRejected) {
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.95)';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
       ctx.stroke();
     } else if (state.isActive) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(0, 0, radius + 5, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (state.isHovered && state.isReachable) {
+    } else if (state.isReachable && !state.canAfford) {
+      ctx.strokeStyle = 'rgba(244, 162, 97, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (state.isHovered && state.isReachable && state.canAfford) {
       ctx.strokeStyle = '#ffffff';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    } else if (state.isReachable) {
-      ctx.strokeStyle = 'rgba(46, 196, 182, 0.58)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([3, 3]);
+    } else if (state.isReachable && state.canAfford) {
+      ctx.strokeStyle = 'rgba(46, 196, 182, 0.78)';
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.arc(0, 0, radius + 5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
+    ctx.save();
     ctx.rotate((hold.rotation * Math.PI) / 180);
 
     // Drop shadow
@@ -230,7 +288,6 @@ export class HoldSystem {
     } else if (hold.type === 'edge') {
       ctx.roundRect(-radius * 1.05, -radius * 0.58, radius * 2.1, radius * 1.16, 6);
     } else {
-      // 'jug'
       ctx.moveTo(-radius, 0);
       ctx.quadraticCurveTo(-radius * 0.85, -radius * 0.88, 0, -radius * 0.82);
       ctx.quadraticCurveTo(radius * 0.95, -radius * 0.78, radius, radius * 0.15);
@@ -243,11 +300,12 @@ export class HoldSystem {
         ? '#2ec4b6'
         : hold.role === 'start'
           ? '#f4a261'
-          : palette.fill;
+          : hold.role === 'rest'
+            ? '#10b981'
+            : palette.fill;
     ctx.fill();
 
-    // Rim highlight + chalk smudge
-    ctx.strokeStyle = palette.border;
+    ctx.strokeStyle = isDisabled ? 'rgba(255, 255, 255, 0.22)' : palette.border;
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
@@ -262,18 +320,59 @@ export class HoldSystem {
     ctx.arc(0, 0, Math.max(1.8, radius * 0.16), 0, Math.PI * 2);
     ctx.fill();
 
-    // Start / Finish tag
-    if (hold.role === 'start' || hold.role === 'finish') {
-      ctx.rotate((-hold.rotation * Math.PI) / 180);
+    ctx.restore();
+
+    // Rest "+" badge on designated intermediate rest holds
+    if (hold.role === 'rest') {
+      ctx.fillStyle = '#064e3b';
+      ctx.strokeStyle = '#6ee7b7';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(radius * 0.85, -radius * 0.85, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ecfdf5';
+      ctx.font = '800 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', radius * 0.85, -radius * 0.82);
+    }
+
+    // Start / Finish / Rest label
+    if (hold.role === 'start' || hold.role === 'finish' || hold.role === 'rest') {
       ctx.fillStyle = 'rgba(243, 245, 248, 0.9)';
       ctx.font = '700 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textBaseline = 'alphabetic';
       if (hold.role === 'start') {
         ctx.textAlign = 'right';
         ctx.fillText('START', -radius - 9, 3);
-      } else {
+      } else if (hold.role === 'finish') {
         ctx.textAlign = 'center';
         ctx.fillText('TOP', 0, radius + 13);
+      } else {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#6ee7b7';
+        ctx.fillText('REST', radius + 9, 3);
       }
+    }
+
+    // Cost preview pill when hovering a reachable hold
+    if (state.isHovered && state.isReachable && state.moveCost !== null) {
+      const label = `-${state.moveCost}%`;
+      ctx.fillStyle = state.canAfford ? 'rgba(14, 19, 24, 0.88)' : 'rgba(127, 29, 29, 0.92)';
+      ctx.strokeStyle = state.canAfford ? 'rgba(46, 196, 182, 0.65)' : 'rgba(239, 68, 68, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-18, -radius - 23, 36, 15, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = state.canAfford ? '#f8fafc' : '#fecaca';
+      ctx.font = '700 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, -radius - 15.5);
     }
 
     ctx.restore();
