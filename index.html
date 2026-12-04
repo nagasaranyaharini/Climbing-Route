@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Climbing Route</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top HUD -->
+    <header class="hud" aria-label="Game status">
+      <div class="hud__brand">
+        <span class="hud__logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 20 L10 7 L14 14 L18 9 L21 20 Z" />
+            <circle cx="10" cy="4" r="1.5" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        <div class="hud__title-group">
+          <h1 class="hud__title">Climbing Route</h1>
+          <span class="hud__subtitle" id="hud-route-meta">V0 · Warm-Up Slab · 80°</span>
+        </div>
+      </div>
+
+      <div class="hud__metrics">
+        <!-- Level Metric -->
+        <div class="metric-card metric-card--level">
+          <span class="metric-card__label">Level</span>
+          <div class="metric-card__value-row">
+            <span class="metric-card__value" id="hud-level">1</span>
+            <span class="metric-card__total">/ 9</span>
+            <span class="grade-pill" id="hud-grade">V0</span>
+          </div>
+        </div>
+
+        <!-- Stamina Metric -->
+        <div class="metric-card metric-card--stamina">
+          <div class="metric-card__header">
+            <span class="metric-card__label">Stamina</span>
+            <span class="metric-card__number" id="hud-stamina-text">100%</span>
+          </div>
+          <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="hud-stamina-bar-wrap">
+            <div class="meter__fill" id="hud-stamina-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <!-- Progress Metric -->
+        <div class="metric-card metric-card--progress">
+          <div class="metric-card__header">
+            <span class="metric-card__label">Progress</span>
+            <span class="metric-card__number" id="hud-progress-text">0%</span>
+          </div>
+          <div class="meter meter--progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-progress-bar-wrap">
+            <div class="meter__fill meter__fill--progress" id="hud-progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Score Metric -->
+        <div class="metric-card metric-card--score">
+          <span class="metric-card__label">Score</span>
+          <span class="metric-card__value metric-card__value--mono" id="hud-score">0000</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Single-Screen Responsive Climbing Canvas -->
+    <main class="stage" id="canvas-stage">
+      <canvas id="game-canvas" aria-label="Climbing Route 2D Canvas"></canvas>
+
+      <div class="stage-overlay" aria-live="polite">
+        <div class="phase-badge">
+          <span class="phase-badge__dot" id="loop-status-dot"></span>
+          <span id="loop-status-text">Foundation Live</span>
+        </div>
+        <div class="reach-pill">
+          <span>Reach</span>
+          <strong id="hud-reach-text">1.00x</strong>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Route & Foundation Controls -->
+    <footer class="control-bar" aria-label="Route selection and controls">
+      <div class="route-nav">
+        <button type="button" class="btn btn--ghost" id="btn-prev-level" aria-label="Previous level">
+          <span aria-hidden="true">&#8592;</span>
+          <span class="btn__text">Prev</span>
+        </button>
+
+        <div class="level-pips" id="level-pips" role="tablist" aria-label="Select route level"></div>
+
+        <button type="button" class="btn btn--ghost" id="btn-next-level" aria-label="Next level">
+          <span class="btn__text">Next</span>
+          <span aria-hidden="true">&#8594;</span>
+        </button>
+      </div>
+
+      <div class="loop-controls">
+        <button type="button" class="btn btn--secondary" id="btn-toggle-loop">Pause</button>
+        <button type="button" class="btn btn--primary" id="btn-reset-route">Reset</button>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
