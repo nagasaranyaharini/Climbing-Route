@@ -1,15 +1,9 @@
-const HOLD_PALETTE = Object.freeze({
-  jug: { fill: '#2ec4b6', highlight: '#7be8dd', border: '#a9f5ed' },
-  edge: { fill: '#38bdf8', highlight: '#7dd3fc', border: '#bae6fd' },
-  crimp: { fill: '#f59e0b', highlight: '#fbbf24', border: '#fde68a' },
-  sloper: { fill: '#a78bfa', highlight: '#c4b5fd', border: '#ddd6fe' },
-  pinch: { fill: '#e86f52', highlight: '#f39b85', border: '#fbc8ba' }
-});
+import { HOLD_TYPES, getHoldPropertiesForLevel } from '../config/holds.js';
 
 /**
  * Climbing hold system.
- * Generates climbable, visually distinct holds (including designated rest holds)
- * for each of the 9 levels, and renders reachable vs disabled states.
+ * Generates climbable, visually distinct holds across the 5 hold types
+ * (Jug, Crimp, Sloper, Pinch, Rest) configured per level.
  */
 export class HoldSystem {
   constructor() {
@@ -19,15 +13,14 @@ export class HoldSystem {
 
   /**
    * Builds deterministic, climbable holds for the given level configuration.
-   * Designates rest holds where stamina can regenerate.
    * @param {object} levelConfig
    */
   generateForLevel(levelConfig) {
     this._activeLevelId = levelConfig.id;
     const count = levelConfig.holdCount;
     const types = levelConfig.allowedHoldTypes;
+    const restStep = levelConfig.holdConfig?.restStep ?? (levelConfig.id <= 4 ? 3 : 4);
     const holds = [];
-    const restStep = levelConfig.id <= 4 ? 3 : 4;
 
     let prevNx = 0.5;
 
@@ -48,21 +41,19 @@ export class HoldSystem {
 
       let type = types[i % types.length];
       let role = 'intermediate';
-      let isRestHold = false;
 
       if (i === 0) {
-        type = 'jug';
+        type = 'rest';
         role = 'start';
-        isRestHold = true;
       } else if (i === count - 1) {
         type = 'jug';
         role = 'finish';
-        isRestHold = true;
       } else if (i % restStep === 0 && i < count - 1) {
-        type = 'jug';
+        type = 'rest';
         role = 'rest';
-        isRestHold = true;
       }
+
+      const props = getHoldPropertiesForLevel(type, levelConfig);
 
       holds.push({
         id: `L${levelConfig.id}-H${i + 1}`,
@@ -71,13 +62,14 @@ export class HoldSystem {
         ny,
         type,
         role,
-        isRestHold,
+        isRestHold: props.restoresStamina,
+        difficulty: props.difficulty,
         progressPct: Math.round(progress * 100),
         scale:
-          role === 'start' || role === 'finish' || isRestHold
+          role === 'start' || role === 'finish' || type === 'rest'
             ? Math.max(1.08, levelConfig.holdScale)
             : levelConfig.holdScale,
-        rotation: ((i * 37 + levelConfig.id * 19) % 44) - 22
+        rotation: type === 'rest' ? 0 : ((i * 37 + levelConfig.id * 19) % 44) - 22
       });
     }
 
@@ -103,7 +95,7 @@ export class HoldSystem {
   }
 
   getRestHolds() {
-    return this._holds.filter((h) => h.isRestHold);
+    return this._holds.filter((h) => h.type === 'rest');
   }
 
   getHoldById(id) {
@@ -117,9 +109,10 @@ export class HoldSystem {
         index: 0,
         nx: 0.5,
         ny: 0.93,
-        type: 'jug',
+        type: 'rest',
         role: 'start',
         isRestHold: true,
+        difficulty: 'Recovery',
         progressPct: 0,
         scale: 1.1,
         rotation: 0
@@ -257,7 +250,8 @@ export class HoldSystem {
   }
 
   _drawHold(ctx, x, y, radius, hold, state) {
-    const palette = HOLD_PALETTE[hold.type] || HOLD_PALETTE.jug;
+    const typeSpec = HOLD_TYPES[hold.type] || HOLD_TYPES.jug;
+    const palette = typeSpec.colors;
     const isDisabled = !state.isActive && (!state.isReachable || !state.canAfford);
 
     ctx.save();
@@ -271,7 +265,7 @@ export class HoldSystem {
     }
 
     // Rest hold emerald aura
-    if (hold.isRestHold) {
+    if (hold.type === 'rest') {
       const pulse = 0.5 + 0.5 * Math.sin(state.animTime * 3.2);
       ctx.strokeStyle = `rgba(52, 211, 153, ${0.35 + pulse * 0.3})`;
       ctx.lineWidth = 2;
@@ -336,17 +330,26 @@ export class HoldSystem {
     ctx.ellipse(2, 3, radius * 1.1, radius * 0.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hold silhouette by type
+    // Distinct shape for each of the 5 hold types
     ctx.beginPath();
     if (hold.type === 'crimp') {
-      ctx.roundRect(-radius * 1.05, -radius * 0.4, radius * 2.1, radius * 0.8, 4);
+      // Narrow rectangular finger rail
+      ctx.roundRect(-radius * 1.12, -radius * 0.36, radius * 2.24, radius * 0.72, 3);
     } else if (hold.type === 'pinch') {
-      ctx.roundRect(-radius * 0.52, -radius * 1.0, radius * 1.04, radius * 2.0, 5);
+      // Vertical sculpted pinch block
+      ctx.roundRect(-radius * 0.48, -radius * 1.05, radius * 0.96, radius * 2.1, 5);
     } else if (hold.type === 'sloper') {
+      // Smooth rounded friction dome
       ctx.ellipse(0, 0, radius * 1.24, radius * 0.74, 0, 0, Math.PI * 2);
-    } else if (hold.type === 'edge') {
-      ctx.roundRect(-radius * 1.05, -radius * 0.58, radius * 2.1, radius * 1.16, 6);
+    } else if (hold.type === 'rest') {
+      // Broad flat-topped recovery ledge (pentagon/ledge platform)
+      ctx.moveTo(-radius * 1.2, -radius * 0.35);
+      ctx.lineTo(radius * 1.2, -radius * 0.35);
+      ctx.lineTo(radius * 0.9, radius * 0.72);
+      ctx.lineTo(-radius * 0.9, radius * 0.72);
+      ctx.closePath();
     } else {
+      // 'jug': deep curved bucket
       ctx.moveTo(-radius, 0);
       ctx.quadraticCurveTo(-radius * 0.85, -radius * 0.88, 0, -radius * 0.82);
       ctx.quadraticCurveTo(radius * 0.95, -radius * 0.78, radius, radius * 0.15);
@@ -354,23 +357,17 @@ export class HoldSystem {
       ctx.closePath();
     }
 
-    ctx.fillStyle =
-      hold.role === 'finish'
-        ? '#2ec4b6'
-        : hold.role === 'start'
-          ? '#f4a261'
-          : hold.role === 'rest'
-            ? '#10b981'
-            : palette.fill;
+    ctx.fillStyle = hold.role === 'start' ? '#f4a261' : palette.fill;
     ctx.fill();
 
     ctx.strokeStyle = isDisabled ? 'rgba(255, 255, 255, 0.22)' : palette.border;
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
+    // Texture / highlight detail
     ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
     ctx.beginPath();
-    ctx.ellipse(-radius * 0.18, -radius * 0.2, radius * 0.42, radius * 0.18, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(-radius * 0.18, -radius * 0.2, radius * 0.42, radius * 0.16, -0.2, 0, Math.PI * 2);
     ctx.fill();
 
     // Center bolt hole detail
@@ -381,13 +378,13 @@ export class HoldSystem {
 
     ctx.restore();
 
-    // Rest "+" badge on designated intermediate rest holds
-    if (hold.role === 'rest') {
+    // Rest "+" badge on Rest holds
+    if (hold.type === 'rest') {
       ctx.fillStyle = '#064e3b';
       ctx.strokeStyle = '#6ee7b7';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(radius * 0.85, -radius * 0.85, 6.5, 0, Math.PI * 2);
+      ctx.arc(radius * 0.9, -radius * 0.78, 6.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -395,7 +392,7 @@ export class HoldSystem {
       ctx.font = '800 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('+', radius * 0.85, -radius * 0.82);
+      ctx.fillText('+', radius * 0.9, -radius * 0.75);
     }
 
     // Start / Finish / Rest label
@@ -405,7 +402,7 @@ export class HoldSystem {
       ctx.textBaseline = 'alphabetic';
       if (hold.role === 'start') {
         ctx.textAlign = 'right';
-        ctx.fillText('START', -radius - 9, 3);
+        ctx.fillText('START', -radius - 10, 3);
       } else if (hold.role === 'finish') {
         ctx.textAlign = 'center';
         ctx.fillText('TOP', 0, radius + 13);
@@ -416,14 +413,15 @@ export class HoldSystem {
       }
     }
 
-    // Cost preview pill when hovering a reachable hold
+    // Cost / Recovery tag when hovering or selecting a hold
     if (state.isHovered && state.isReachable && state.moveCost !== null) {
-      const label = `-${state.moveCost}%`;
-      ctx.fillStyle = state.canAfford ? 'rgba(14, 19, 24, 0.88)' : 'rgba(127, 29, 29, 0.92)';
+      const label = hold.type === 'rest' ? `-${state.moveCost}%/+` : `-${state.moveCost}%`;
+      ctx.fillStyle = state.canAfford ? 'rgba(14, 19, 24, 0.9)' : 'rgba(127, 29, 29, 0.92)';
       ctx.strokeStyle = state.canAfford ? 'rgba(46, 196, 182, 0.65)' : 'rgba(239, 68, 68, 0.8)';
       ctx.lineWidth = 1;
+      const w = label.length > 4 ? 44 : 36;
       ctx.beginPath();
-      ctx.roundRect(-18, -radius - 23, 36, 15, 6);
+      ctx.roundRect(-w / 2, -radius - 23, w, 15, 6);
       ctx.fill();
       ctx.stroke();
 

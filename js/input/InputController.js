@@ -13,6 +13,7 @@ export class InputController {
     this.deps = deps;
 
     this.hoveredHoldId = null;
+    this.inspectedHoldId = null;
     this.focusedHoldId = null;
     this.rejectedHoldId = null;
     this.tapRipple = {
@@ -38,6 +39,7 @@ export class InputController {
 
   clearSelection() {
     this.hoveredHoldId = null;
+    this.inspectedHoldId = null;
     this.focusedHoldId = null;
     this.rejectedHoldId = null;
     this.tapRipple.active = false;
@@ -93,10 +95,12 @@ export class InputController {
 
     if (!hit) {
       this.hoveredHoldId = null;
+      this.inspectedHoldId = null;
       this.canvas.style.cursor = 'default';
       return;
     }
 
+    this.inspectedHoldId = hit.id;
     const check = canSelectHold(hit, wallBounds);
     // Only highlight reachable holds as selectable
     this.hoveredHoldId = check.reachable ? hit.id : null;
@@ -105,6 +109,7 @@ export class InputController {
 
   _handlePointerLeave() {
     this.hoveredHoldId = null;
+    this.inspectedHoldId = null;
     this.canvas.style.cursor = 'default';
   }
 
@@ -122,10 +127,12 @@ export class InputController {
 
     if (!hit) {
       this.focusedHoldId = null;
+      this.inspectedHoldId = null;
       this.triggerRipple(x, y, 'rgba(154, 167, 184, 0.55)');
       return;
     }
 
+    this.inspectedHoldId = hit.id;
     const pos = holdSystem.toPixelPosition(hit, wallBounds);
     const result = onSelectHold(hit, wallBounds);
     if (result.accepted) {

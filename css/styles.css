@@ -696,10 +696,10 @@ body {
 }
 
 .legend-dot--jug { background: #2ec4b6; }
-.legend-dot--edge { background: #38bdf8; }
-.legend-dot--crimp { background: #f4a261; }
+.legend-dot--crimp { background: #f59e0b; }
 .legend-dot--sloper { background: #a78bfa; }
 .legend-dot--pinch { background: #e86f52; }
+.legend-dot--rest { background: #10b981; }
 
 /* ---------- Game Stage Shell ---------- */
 .app-shell {
@@ -876,6 +876,53 @@ body {
 
 .reach-pill--fatigued strong {
   color: var(--accent-amber);
+}
+
+.hold-info-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 20px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 17, 22, 0.84);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hold-info-bar__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #10b981;
+}
+
+.hold-info-bar__name {
+  color: var(--text-chalk);
+  font-weight: 700;
+}
+
+.hold-info-bar__diff {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-chalk);
+}
+
+.hold-info-bar__effect {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .meter__fill--warn {

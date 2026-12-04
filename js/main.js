@@ -1,3 +1,4 @@
+import { getHoldPropertiesForLevel } from './config/holds.js';
 import { GameState } from './core/GameState.js';
 import { CanvasManager } from './core/CanvasManager.js';
 import { GameLoop } from './core/GameLoop.js';
@@ -9,7 +10,7 @@ import { HudManager } from './ui/HudManager.js';
 import { MenuManager } from './ui/MenuManager.js';
 
 /**
- * Climbing Route — Entry Point (Phase 5: Player Climbing Controls)
+ * Climbing Route — Entry Point (Phase 6: Hold Types & Hold Inspection)
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -65,6 +66,35 @@ function bootstrap() {
       allowed: affordable && !player.isMoving(),
       cost,
       reason: affordable ? null : 'insufficient-stamina'
+    };
+  };
+
+  const buildHoldInfo = (hold, wallBounds, snapshot) => {
+    const props = getHoldPropertiesForLevel(hold.type, snapshot.levelConfig);
+    const currentHold = holdSystem.getHoldById(player.currentHoldId) || holdSystem.getStartHold();
+
+    let effectText = '';
+    if (hold.id === currentHold.id) {
+      effectText = props.restoresStamina
+        ? `Restores +${props.recoveryRate}%/s stamina`
+        : `Active grip · ${props.description}`;
+    } else if (!player.isHoldReachable(hold, holdSystem, wallBounds, snapshot.reach)) {
+      effectText = `Out of reach · ${props.staminaCostMultiplier}x drain`;
+    } else {
+      const cost = gameState.calculateMoveCost(currentHold, hold);
+      const affordSuffix = gameState.canAffordMove(cost) ? '' : ' (Low Stamina)';
+      effectText = props.restoresStamina
+        ? `Move -${cost}% · Restores +${props.recoveryRate}%/s${affordSuffix}`
+        : `Move cost: -${cost}% stamina${affordSuffix}`;
+    }
+
+    return {
+      id: hold.id,
+      type: hold.type,
+      name: `${props.name} Hold`,
+      difficulty: props.difficulty,
+      color: props.colors.fill,
+      effectText
     };
   };
 
@@ -163,9 +193,9 @@ function bootstrap() {
 
     if (!player.isMoving()) {
       const currentHold = holdSystem.getHoldById(player.currentHoldId);
-      gameState.regenerateStamina(dt, Boolean(currentHold?.isRestHold));
+      gameState.regenerateStamina(dt, currentHold);
     } else {
-      gameState.regenerateStamina(0, false);
+      gameState.regenerateStamina(0, null);
     }
   };
 
@@ -208,6 +238,14 @@ function bootstrap() {
       tapRipple: inputController.tapRipple,
       animTime: snapshot.elapsedTime
     });
+
+    const inspectedId =
+      inputController.inspectedHoldId ||
+      inputController.focusedHoldId ||
+      player.getTargetHoldId() ||
+      currentHold.id;
+    const inspectedHold = holdSystem.getHoldById(inspectedId) || currentHold;
+    hud.renderHoldInfo(buildHoldInfo(inspectedHold, wallBounds, snapshot));
 
     player.render(ctx, wall, wallBounds, holdSystem, snapshot);
   };
@@ -271,8 +309,17 @@ function bootstrap() {
     setStamina: (val) => gameState.setStamina(val),
     getHoldCount: () => holdSystem.getHolds().length,
     getHolds: () => holdSystem.getHolds().map((h) => ({ ...h })),
+    getHoldInfo: (holdId) => {
+      const h = holdSystem.getHoldById(holdId);
+      return h ? buildHoldInfo(h, getWallBounds(), gameState.getSnapshot()) : null;
+    },
+    getMoveCostBetween: (fromIdx, toIdx) => {
+      const hs = holdSystem.getHolds();
+      return gameState.calculateMoveCost(hs[fromIdx], hs[toIdx]);
+    },
     getInputState: () => ({
       hoveredHoldId: inputController.hoveredHoldId,
+      inspectedHoldId: inputController.inspectedHoldId,
       focusedHoldId: inputController.focusedHoldId,
       rejectedHoldId: inputController.rejectedHoldId
     }),

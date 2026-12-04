@@ -1,7 +1,7 @@
 /**
  * Progressive 9-level route configuration (V0 to V8).
- * Parameters scale systematically in wall steepness, hold size/type,
- * spacing, stamina drain, and reach demand.
+ * Each level configures wall angle, hold mix across the 5 hold types
+ * (Jug, Crimp, Sloper, Pinch, Rest), rest-hold placement, and stamina scaling.
  */
 export const LEVELS = Object.freeze([
   {
@@ -12,13 +12,21 @@ export const LEVELS = Object.freeze([
     difficulty: 0.12,
     holdCount: 12,
     holdScale: 1.2,
-    allowedHoldTypes: ['jug', 'edge'],
+    allowedHoldTypes: ['jug', 'crimp'],
+    holdConfig: {
+      restStep: 3,
+      staminaCostScale: 0.9,
+      recoveryScale: 1.15,
+      typeOverrides: {
+        crimp: { staminaCostMultiplier: 1.2 }
+      }
+    },
     staminaDrainRate: 2.0,
     staminaRecoveryRate: 8.0,
     reachMultiplier: 1.15,
     wallTint: '#1b242e',
     accentColor: '#2ec4b6',
-    description: 'Low-angle slab with generous jugs and gentle stamina cost.'
+    description: 'Low-angle slab with generous jugs, rest ledges, and starter crimps.'
   },
   {
     id: 2,
@@ -28,13 +36,18 @@ export const LEVELS = Object.freeze([
     difficulty: 0.22,
     holdCount: 12,
     holdScale: 1.12,
-    allowedHoldTypes: ['jug', 'edge'],
+    allowedHoldTypes: ['jug', 'crimp', 'sloper'],
+    holdConfig: {
+      restStep: 3,
+      staminaCostScale: 0.95,
+      recoveryScale: 1.08
+    },
     staminaDrainRate: 2.8,
     staminaRecoveryRate: 7.2,
     reachMultiplier: 1.1,
     wallTint: '#1c2430',
     accentColor: '#38bdf8',
-    description: 'Near-vertical face introducing clean intermediate edges.'
+    description: 'Near-vertical face introducing slopers between positive jugs.'
   },
   {
     id: 3,
@@ -44,13 +57,18 @@ export const LEVELS = Object.freeze([
     difficulty: 0.34,
     holdCount: 11,
     holdScale: 1.04,
-    allowedHoldTypes: ['jug', 'edge', 'crimp'],
+    allowedHoldTypes: ['jug', 'crimp', 'sloper', 'pinch'],
+    holdConfig: {
+      restStep: 3,
+      staminaCostScale: 1.0,
+      recoveryScale: 1.0
+    },
     staminaDrainRate: 3.6,
     staminaRecoveryRate: 6.5,
     reachMultiplier: 1.05,
     wallTint: '#1e2532',
     accentColor: '#60a5fa',
-    description: 'Slight incline mixing positive jugs with crisp crimps.'
+    description: 'Slight incline mixing jugs, crimps, slopers, and intro pinches.'
   },
   {
     id: 4,
@@ -60,13 +78,18 @@ export const LEVELS = Object.freeze([
     difficulty: 0.46,
     holdCount: 11,
     holdScale: 0.96,
-    allowedHoldTypes: ['edge', 'crimp', 'sloper'],
+    allowedHoldTypes: ['jug', 'crimp', 'sloper', 'pinch'],
+    holdConfig: {
+      restStep: 3,
+      staminaCostScale: 1.04,
+      recoveryScale: 0.96
+    },
     staminaDrainRate: 4.5,
     staminaRecoveryRate: 5.8,
     reachMultiplier: 1.0,
     wallTint: '#212533',
     accentColor: '#a78bfa',
-    description: 'Technical dihedral demanding balance across slopers.'
+    description: 'Technical dihedral demanding balance across slopers and crimps.'
   },
   {
     id: 5,
@@ -77,6 +100,11 @@ export const LEVELS = Object.freeze([
     holdCount: 10,
     holdScale: 0.9,
     allowedHoldTypes: ['crimp', 'sloper', 'pinch'],
+    holdConfig: {
+      restStep: 4,
+      staminaCostScale: 1.08,
+      recoveryScale: 0.94
+    },
     staminaDrainRate: 5.4,
     staminaRecoveryRate: 5.2,
     reachMultiplier: 0.96,
@@ -93,12 +121,17 @@ export const LEVELS = Object.freeze([
     holdCount: 10,
     holdScale: 0.84,
     allowedHoldTypes: ['crimp', 'sloper', 'pinch'],
+    holdConfig: {
+      restStep: 4,
+      staminaCostScale: 1.12,
+      recoveryScale: 0.9
+    },
     staminaDrainRate: 6.4,
     staminaRecoveryRate: 4.5,
     reachMultiplier: 0.92,
     wallTint: '#272330',
     accentColor: '#fb923c',
-    description: 'Sustained overhang with limited rest stances.'
+    description: 'Sustained overhang with scarce rest ledges and technical grips.'
   },
   {
     id: 7,
@@ -109,6 +142,11 @@ export const LEVELS = Object.freeze([
     holdCount: 9,
     holdScale: 0.78,
     allowedHoldTypes: ['crimp', 'sloper', 'pinch'],
+    holdConfig: {
+      restStep: 4,
+      staminaCostScale: 1.16,
+      recoveryScale: 0.88
+    },
     staminaDrainRate: 7.5,
     staminaRecoveryRate: 3.9,
     reachMultiplier: 0.88,
@@ -124,13 +162,18 @@ export const LEVELS = Object.freeze([
     difficulty: 0.9,
     holdCount: 9,
     holdScale: 0.72,
-    allowedHoldTypes: ['crimp', 'pinch'],
+    allowedHoldTypes: ['crimp', 'pinch', 'sloper'],
+    holdConfig: {
+      restStep: 4,
+      staminaCostScale: 1.2,
+      recoveryScale: 0.85
+    },
     staminaDrainRate: 8.6,
     staminaRecoveryRate: 3.2,
     reachMultiplier: 0.84,
     wallTint: '#2b2029',
     accentColor: '#f43f5e',
-    description: 'Sparse holds on steep rock testing maximum reach.'
+    description: 'Sparse crimps and pinches on steep rock testing maximum reach.'
   },
   {
     id: 9,
@@ -141,6 +184,11 @@ export const LEVELS = Object.freeze([
     holdCount: 8,
     holdScale: 0.66,
     allowedHoldTypes: ['crimp', 'sloper', 'pinch'],
+    holdConfig: {
+      restStep: 4,
+      staminaCostScale: 1.24,
+      recoveryScale: 0.82
+    },
     staminaDrainRate: 9.8,
     staminaRecoveryRate: 2.5,
     reachMultiplier: 0.8,

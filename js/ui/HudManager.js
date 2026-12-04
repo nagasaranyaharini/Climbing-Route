@@ -28,6 +28,10 @@ export class HudManager {
     this.elReachText = document.getElementById('hud-reach-text');
     this.elLoopDot = document.getElementById('loop-status-dot');
     this.elLoopText = document.getElementById('loop-status-text');
+    this.elHoldInfoDot = document.getElementById('hold-info-dot');
+    this.elHoldInfoName = document.getElementById('hold-info-name');
+    this.elHoldInfoDiff = document.getElementById('hold-info-diff');
+    this.elHoldInfoEffect = document.getElementById('hold-info-effect');
 
     this.elPips = document.getElementById('level-pips');
     this.btnPrev = document.getElementById('btn-prev-level');
@@ -110,6 +114,14 @@ export class HudManager {
 
   showInsufficientStamina(requiredCost) {
     this.showControlFeedback(`Insufficient Stamina (Need ${requiredCost}%)`, true);
+  }
+
+  renderHoldInfo(info) {
+    if (!info || !this.elHoldInfoName) return;
+    this.elHoldInfoDot.style.background = info.color;
+    this.elHoldInfoName.textContent = info.name;
+    this.elHoldInfoDiff.textContent = info.difficulty;
+    this.elHoldInfoEffect.textContent = info.effectText;
   }
 
   render(snapshot) {

@@ -1,4 +1,5 @@
 import { getLevelConfig, TOTAL_LEVELS } from '../config/levels.js';
+import { getHoldPropertiesForLevel } from '../config/holds.js';
 
 const STORAGE_KEY = 'climbing-route-state-v1';
 
@@ -7,14 +8,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   showReachRing: true,
   showElevationGuides: true,
   reducedMotion: false
-});
-
-const HOLD_STAMINA_FACTOR = Object.freeze({
-  jug: 1.0,
-  edge: 1.15,
-  crimp: 1.35,
-  sloper: 1.45,
-  pinch: 1.55
 });
 
 const LOW_STAMINA_THRESHOLD = 25;
@@ -188,19 +181,19 @@ export class GameState {
   }
 
   /**
-   * Calculates stamina cost for moving from one hold to another.
-   * Scales with level drain rate, target hold difficulty, and climb distance.
+   * Calculates stamina cost for moving from one hold to another using
+   * the active level's configured hold properties and climb distance.
    */
   calculateMoveCost(fromHold, toHold) {
     const config = getLevelConfig(this._state.level);
-    const holdFactor = HOLD_STAMINA_FACTOR[toHold?.type] || 1.0;
+    const holdProps = getHoldPropertiesForLevel(toHold?.type || 'jug', config);
     const distNorm =
       fromHold && toHold
         ? Math.hypot(toHold.nx - fromHold.nx, toHold.ny - fromHold.ny)
         : 0.12;
     const distScale = Math.max(0.75, Math.min(1.45, distNorm / 0.11));
-    const rawCost = (4 + config.staminaDrainRate * 1.45) * holdFactor * distScale;
-    return Math.max(4, Math.min(35, Math.round(rawCost)));
+    const rawCost = (4 + config.staminaDrainRate * 1.35) * holdProps.staminaCostMultiplier * distScale;
+    return Math.max(3, Math.min(40, Math.round(rawCost)));
   }
 
   canAffordMove(cost) {
@@ -217,12 +210,15 @@ export class GameState {
   }
 
   /**
-   * Regenerates stamina only when resting at a designated rest hold.
+   * Regenerates stamina only when resting on a Rest hold.
    */
-  regenerateStamina(dt, isOnRestHold) {
-    const resting = Boolean(isOnRestHold) && this._state.stamina < this._state.maxStamina;
+  regenerateStamina(dt, currentHold) {
+    const config = getLevelConfig(this._state.level);
+    const holdProps = currentHold ? getHoldPropertiesForLevel(currentHold.type, config) : null;
+    const isRestHold = Boolean(holdProps?.restoresStamina);
+    const resting = isRestHold && this._state.stamina < this._state.maxStamina;
     const prevResting = this._state.isResting;
-    this._state.isResting = Boolean(isOnRestHold);
+    this._state.isResting = isRestHold;
 
     if (!resting) {
       if (prevResting !== this._state.isResting) {
@@ -231,8 +227,7 @@ export class GameState {
       return 0;
     }
 
-    const config = getLevelConfig(this._state.level);
-    const rate = config.staminaRecoveryRate * 2.4;
+    const rate = holdProps.recoveryRate;
     const before = this._state.stamina;
     this._state.stamina = Math.min(this._state.maxStamina, Number((before + rate * dt).toFixed(2)));
     this._recomputeReach();
